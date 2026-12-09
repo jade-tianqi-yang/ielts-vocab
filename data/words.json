@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "name": "Jade IELTS",
-  "description": "Built-in word bank for classes 12–27. Custom lists are stored in the browser.",
+  "name": "LibreLex",
+  "description": "LibreLex built-in word bank for classes 12–27. Custom lists are stored in the browser.",
   "lists": [
     {
       "id": "class-12",
