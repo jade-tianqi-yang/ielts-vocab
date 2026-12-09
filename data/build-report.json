@@ -1,0 +1,198 @@
+{
+  "entries": 425,
+  "perClass": {
+    "12": 33,
+    "13": 30,
+    "14": 28,
+    "15": 25,
+    "16": 25,
+    "17": 25,
+    "18": 25,
+    "19": 25,
+    "20": 25,
+    "21": 25,
+    "22": 28,
+    "23": 25,
+    "24": 26,
+    "25": 25,
+    "26": 25,
+    "27": 30
+  },
+  "tableRows": {
+    "12": 30,
+    "13": 30,
+    "14": 28,
+    "15": 25,
+    "16": 25,
+    "17": 25,
+    "18": 25,
+    "19": 25,
+    "20": 25,
+    "21": 25,
+    "22": 25,
+    "23": 25,
+    "24": 25,
+    "25": 25,
+    "26": 25
+  },
+  "class22RedAdded": [
+    "small flat",
+    "past decade",
+    "have no choice but to"
+  ],
+  "class22RedAlreadyInList": [
+    "root causes",
+    "property prices",
+    "stagnant wages",
+    "Consequently"
+  ],
+  "class27Unmatched": [],
+  "missingIpa": [],
+  "ipaLooksAmerican": [],
+  "warnings": [],
+  "earlyLessonsBeforeClass12": [
+    {
+      "heading": "Jade IELTS Speaking Class Notes",
+      "glossLikeLines": 1,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Lesson 4 September 6",
+      "glossLikeLines": 0,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Lesson 5 — IELTS Listening",
+      "glossLikeLines": 1,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Lesson 6 — IELTS Listening Part 4",
+      "glossLikeLines": 0,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Lesson 7 — September 12 — Reading Part 1",
+      "glossLikeLines": 0,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Class Eight — Jade",
+      "glossLikeLines": 0,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Class Nine — Jade",
+      "glossLikeLines": 14,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Class Ten — Jade",
+      "glossLikeLines": 10,
+      "hasVocabTable": false
+    },
+    {
+      "heading": "Lesson 11 — Jade",
+      "glossLikeLines": 21,
+      "hasVocabTable": false
+    }
+  ],
+  "lists": [
+    {
+      "id": "class-12",
+      "name": "Class 12 · Discussion Essays",
+      "classNumber": 12,
+      "count": 33
+    },
+    {
+      "id": "class-13",
+      "name": "Class 13 · Part 2 Long Turn",
+      "classNumber": 13,
+      "count": 30
+    },
+    {
+      "id": "class-14",
+      "name": "Class 14 · Speaking HW Feedback",
+      "classNumber": 14,
+      "count": 28
+    },
+    {
+      "id": "class-15",
+      "name": "Class 15 · Part 3 & Speaking Mock",
+      "classNumber": 15,
+      "count": 25
+    },
+    {
+      "id": "class-16",
+      "name": "Class 16 · Listening: Traps & Distractors",
+      "classNumber": 16,
+      "count": 25
+    },
+    {
+      "id": "class-17",
+      "name": "Class 17 · Listening: Maps & Who Said What",
+      "classNumber": 17,
+      "count": 25
+    },
+    {
+      "id": "class-18",
+      "name": "Class 18 · Listening: Part 4 Lectures",
+      "classNumber": 18,
+      "count": 25
+    },
+    {
+      "id": "class-19",
+      "name": "Class 19 · Reading: Matching Headings",
+      "classNumber": 19,
+      "count": 25
+    },
+    {
+      "id": "class-20",
+      "name": "Class 20 · Reading: True / False / Not Given",
+      "classNumber": 20,
+      "count": 25
+    },
+    {
+      "id": "class-21",
+      "name": "Class 21 · Reading: Summary & Timed Passage",
+      "classNumber": 21,
+      "count": 25
+    },
+    {
+      "id": "class-22",
+      "name": "Class 22 · Writing Task 2: Problem & Solution",
+      "classNumber": 22,
+      "count": 28
+    },
+    {
+      "id": "class-23",
+      "name": "Class 23 · Task 2: Two-Part Qs & Timed Essay",
+      "classNumber": 23,
+      "count": 25
+    },
+    {
+      "id": "class-24",
+      "name": "Class 24 · Writing Task 1: Trends & Overview",
+      "classNumber": 24,
+      "count": 26
+    },
+    {
+      "id": "class-25",
+      "name": "Class 25 · Speaking: Part 1–2 To the Point",
+      "classNumber": 25,
+      "count": 25
+    },
+    {
+      "id": "class-26",
+      "name": "Class 26 · Speaking: Part 3 Extend Answers",
+      "classNumber": 26,
+      "count": 25
+    },
+    {
+      "id": "class-27",
+      "name": "Class 27 · Review from Classes 18–26",
+      "classNumber": 27,
+      "count": 30
+    }
+  ]
+}
