@@ -1,6 +1,6 @@
 # LibreLex 设计说明
 
-本文只描述这个仓库里已经实现的行为。没有使用人数，也没有考试成绩。产品名叫 LibreLex；Libre 取自由之意。页面可以放在 iframe 里，不会把自己跳到顶层窗口。
+本文只描述这个仓库里已经实现的行为。没有使用人数，也没有考试成绩。产品名叫 LibreLex；Libre 取自由之意。页面可以放在 iframe 里，不会把自己跳到顶层窗口。外观有浅色和深色两套，右上角可以切换。第一次打开时跟随系统的 prefers-color-scheme；手动选过之后记在 localStorage 的 librelex.theme。
 
 ## 要解决的问题
 
@@ -73,7 +73,7 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 # LibreLex design notes
 
-This note describes only what the repository does. It does not report usage or scores. The product name is LibreLex; Libre means freedom. The page can sit in an iframe and does not navigate the parent window.
+This note describes only what the repository does. It does not report usage or scores. The product name is LibreLex; Libre means freedom. The page can sit in an iframe and does not navigate the parent window. Light and dark appearances are both available from the control at the top right. The first visit follows prefers-color-scheme; a manual choice is stored in localStorage as librelex.theme.
 
 ## The problem
 

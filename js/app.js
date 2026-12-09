@@ -26,7 +26,25 @@ let importDraft = "";
 let playStatus = "";
 let timerId = 0;
 
+const THEME_KEY = "librelex.theme";
 const app = document.querySelector("#app");
+
+function systemTheme() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme(choice) {
+  const theme = choice === "light" || choice === "dark" ? choice : systemTheme();
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = theme === "dark" ? "#000000" : "#f4f5f7";
+}
+
+function themeButton() {
+  const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const next = theme === "dark" ? "浅色" : "深色";
+  return `<button type="button" class="theme-btn" data-action="theme" aria-label="切换为${next}">${next}</button>`;
+}
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -150,8 +168,11 @@ function renderHome() {
     </button>`).join("");
   return `
     <header class="top">
-      <div class="brand"><div class="seal" aria-hidden="true">L</div><div><h1>LibreLex</h1><p class="sub">内置 Jade 的 IELTS 词库，也可以导入自己的词表</p></div></div>
-      <button type="button" class="icon-btn" data-action="go" data-href="#/settings" aria-label="设置">设</button>
+      <div class="brand"><h1>LibreLex</h1><p class="sub">内置 Jade 的 IELTS 词库，也可以导入自己的词表</p></div>
+      <div class="top-actions">
+        <button type="button" class="text-btn" data-action="go" data-href="#/settings">设置</button>
+        ${themeButton()}
+      </div>
     </header>
     <section class="panel">
       <h2>词表</h2>
@@ -285,7 +306,7 @@ function renderCredits() {
 }
 
 function backHeader(title) {
-  return `<header class="top"><button type="button" class="text-btn" data-action="go" data-href="#/">返回</button><h1>${esc(title)}</h1><span></span></header>`;
+  return `<header class="top"><button type="button" class="text-btn" data-action="go" data-href="#/">返回</button><h1 class="page-title">${esc(title)}</h1><div class="top-actions">${themeButton()}</div></header>`;
 }
 
 function renderPractice() {
@@ -357,8 +378,8 @@ function renderQuestion() {
   return `
     <header class="top">
       <button type="button" class="text-btn" data-action="abandon">结束</button>
-      <div><strong>${esc(typeLabel)}</strong>${round.mode === question.type ? "" : `<div class="fine">${esc(roundLabel)}</div>`}</div>
-      <div class="timer" id="timer">${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}</div>
+      <div><h1 class="page-title">${esc(typeLabel)}</h1>${round.mode === question.type ? "" : `<div class="fine">${esc(roundLabel)}</div>`}</div>
+      <div class="top-actions"><span class="timer" id="timer">${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}</span>${themeButton()}</div>
     </header>
     <section class="panel">
       <p class="fine">${round.index + 1} / ${total}</p>
@@ -402,7 +423,7 @@ function renderResult(result) {
 }
 
 function practiceHeader(title) {
-  return `<header class="top"><button type="button" class="text-btn" data-action="abandon">结束</button><h1>${esc(title)}</h1><span class="fine">${round.questions.length} 词</span></header>`;
+  return `<header class="top"><button type="button" class="text-btn" data-action="abandon">结束</button><h1 class="page-title">${esc(title)}</h1><div class="top-actions"><span class="fine">${round.questions.length} 词</span>${themeButton()}</div></header>`;
 }
 
 function afterRender() {
@@ -600,7 +621,12 @@ app.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
-  if (action === "go") go(target.dataset.href);
+  if (action === "theme") {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+    render();
+  } else if (action === "go") go(target.dataset.href);
   else if (action === "toggle-list") {
     const ids = new Set(activeListIds());
     if (ids.has(target.dataset.id)) ids.delete(target.dataset.id);
@@ -768,6 +794,14 @@ async function boot() {
     round = null;
   }
   ensureTimer();
+  applyTheme(localStorage.getItem(THEME_KEY));
+  const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+  scheme.addEventListener("change", () => {
+    if (localStorage.getItem(THEME_KEY) !== "light" && localStorage.getItem(THEME_KEY) !== "dark") {
+      applyTheme(null);
+      render();
+    }
+  });
   if (!location.hash) location.hash = "#/";
   else render();
 }
