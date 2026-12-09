@@ -1,0 +1,776 @@
+import { speakWord } from "./engine/audio.js";
+import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
+import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
+import { applyAnswer, buildRound } from "./engine/session.js";
+import { applyImport, clampSettings, exportPayload, loadState, pushHistory, saveState } from "./engine/store.js";
+
+const MODES = [
+  ["en-zh", "英译中", "看英文，选中文"],
+  ["zh-en", "中译英", "看中文，打英文"],
+  ["dictation", "听音写词", "听发音，打出来"],
+  ["listen-meaning", "听音选义", "听发音，选中文"],
+  ["mixed", "混合", "四种题穿插"],
+  ["wrong", "错词回炉", "只练错词本"],
+];
+
+const MODE_LABEL = Object.fromEntries(MODES.map(([id, label]) => [id, label]));
+
+let state = loadState();
+let bank = { lists: [], words: [] };
+let credits = null;
+let round = null;
+let chosenMode = "en-zh";
+let homeNote = "";
+let importPreview = null;
+let importDraft = "";
+let playStatus = "";
+let timerId = 0;
+
+const app = document.querySelector("#app");
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+}
+
+function allWords() {
+  return bank.words.concat(state.customWords);
+}
+
+function customLists() {
+  const map = new Map();
+  for (const word of state.customWords) {
+    if (!map.has(word.listId)) {
+      map.set(word.listId, { id: word.listId, name: word.listName, count: 0, custom: true });
+    }
+    map.get(word.listId).count += 1;
+  }
+  return [...map.values()];
+}
+
+function visibleLists() {
+  return bank.lists.map((list) => ({ ...list, custom: false })).concat(customLists());
+}
+
+function activeListIds() {
+  const known = new Set(visibleLists().map((list) => list.id));
+  if (state.settings.selectedListIds == null) {
+    return bank.lists.map((list) => list.id).filter((id) => known.has(id));
+  }
+  return state.settings.selectedListIds.filter((id) => known.has(id));
+}
+
+function selectedWords() {
+  const ids = new Set(activeListIds());
+  return allWords().filter((word) => ids.has(word.listId));
+}
+
+function findWord(id) {
+  return allWords().find((word) => word.id === id) || null;
+}
+
+function clock(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatSeconds(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+function formatDate(iso) {
+  const date = new Date(iso);
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hours}:${minutes}`;
+}
+
+function listsLabel(ids) {
+  const names = ids.map((id) => visibleLists().find((list) => list.id === id)?.name || id);
+  const numbers = names.map((name) => {
+    const match = /Class\s+(\d+)/.exec(name);
+    return match ? Number(match[1]) : null;
+  });
+  if (numbers.length && numbers.every((number) => number != null)) {
+    const sorted = [...numbers].sort((a, b) => a - b);
+    const contiguous = sorted.every((number, index) => index === 0 || number === sorted[index - 1] + 1);
+    if (contiguous && sorted.length > 3) return `Class ${sorted[0]}–${sorted[sorted.length - 1]}`;
+    return sorted.map((number) => `Class ${number}`).join("、");
+  }
+  return names.join("、");
+}
+
+function saveRound() {
+  if (round) sessionStorage.setItem("vocabtrainer.round", JSON.stringify(round));
+  else sessionStorage.removeItem("vocabtrainer.round");
+}
+
+function go(hash) {
+  if (location.hash === hash) render();
+  else location.hash = hash;
+}
+
+function render() {
+  const route = location.hash || "#/";
+  let html = "";
+  if (route === "#/settings") html = renderSettings();
+  else if (route === "#/import") html = renderImport();
+  else if (route === "#/wrong") html = renderWrong();
+  else if (route === "#/history") html = renderHistory();
+  else if (route === "#/credits") html = renderCredits();
+  else if (route === "#/practice" && round && round.phase !== "done") html = renderPractice();
+  else if (route === "#/result" && round?.result) html = renderResult(round.result);
+  else html = renderHome();
+  app.innerHTML = html;
+  afterRender();
+}
+
+function renderHome() {
+  const ids = new Set(activeListIds());
+  const count = selectedWords().length;
+  const wrongCount = Object.keys(state.wrongBook).length;
+  const chips = visibleLists().map((list) => `
+    <button type="button" class="chip ${ids.has(list.id) ? "on" : ""}" data-action="toggle-list" data-id="${esc(list.id)}">
+      ${esc(list.name)}
+      <small>${list.count} 词${list.custom ? " · 导入" : ""}</small>
+    </button>`).join("");
+  const modes = MODES.map(([id, label, hint]) => `
+    <button type="button" class="mode ${chosenMode === id ? "on" : ""}" data-action="mode" data-mode="${id}">
+      ${label}${id === "wrong" ? ` · ${wrongCount}` : ""}
+      <span>${hint}</span>
+    </button>`).join("");
+  return `
+    <header class="top">
+      <div class="brand"><div class="seal">词</div><div><h1>词汇练习</h1><p class="sub">内置 Jade 的 IELTS 词库，也可以导入自己的词表</p></div></div>
+      <button type="button" class="icon-btn" data-action="go" data-href="#/settings" aria-label="设置">设</button>
+    </header>
+    <section class="panel">
+      <h2>词表</h2>
+      <div class="row-actions">
+        <button type="button" class="text-btn" data-action="select-all">全选</button>
+        <button type="button" class="text-btn" data-action="select-none">全不选</button>
+      </div>
+      <div class="chips">${chips}</div>
+      <p class="fine" style="margin-top:10px">已选 ${ids.size} 个词表 · ${count} 个词</p>
+    </section>
+    <section class="panel">
+      <h2>练习方式</h2>
+      <div class="modes">${modes}</div>
+      <label class="check"><input type="checkbox" id="study-first" ${state.settings.studyFirst ? "checked" : ""}> <span>先学一遍：看单词、音标、意思，并听发音，然后再开始计时</span></label>
+      <button type="button" class="primary" data-action="start">开始 · ${esc(MODE_LABEL[chosenMode])} · ${Math.min(state.settings.roundSize, count) || 0} 词</button>
+      ${homeNote ? `<p class="note">${esc(homeNote)}</p>` : ""}
+      <p class="fine" style="margin-top:8px">默认 ${state.settings.roundSize} 词 · ${state.settings.minutes ? `${state.settings.minutes} 分钟` : "不限时"} · 及格线 ${state.settings.threshold}%</p>
+    </section>
+    <nav class="links">
+      <button type="button" data-action="go" data-href="#/wrong">错词本 ${wrongCount}</button>
+      <button type="button" data-action="go" data-href="#/history">练习记录</button>
+      <button type="button" data-action="go" data-href="#/import">导入词表</button>
+      <button type="button" data-action="go" data-href="#/credits">发音来源</button>
+    </nav>
+    <p class="fine">成绩、错词和导入的词只保存在这台设备上。</p>`;
+}
+
+function renderSettings() {
+  const settings = state.settings;
+  return `
+    ${backHeader("设置")}
+    <section class="panel">
+      <label class="field">每轮词数<input id="set-size" type="number" min="1" max="100" value="${settings.roundSize}"></label>
+      <label class="field">时间限制（分钟，0 表示不限时）<input id="set-minutes" type="number" min="0" max="180" value="${settings.minutes}"></label>
+      <label class="field">及格线（%）<input id="set-threshold" type="number" min="1" max="100" value="${settings.threshold}"></label>
+      <label class="field">成绩卡上的名字<input id="set-name" type="text" maxlength="40" value="${esc(settings.displayName)}"></label>
+      <p class="fine">发音</p>
+      <div class="segment">
+        <button type="button" class="mode ${settings.voice !== "tts" ? "on" : ""}" data-action="voice" data-voice="human">真人优先<span>有录音就放录音</span></button>
+        <button type="button" class="mode ${settings.voice === "tts" ? "on" : ""}" data-action="voice" data-voice="tts">只用合成音<span>内置词统一用 Piper 英音</span></button>
+      </div>
+      <p class="fine" style="margin-top:8px">导入的词没有打包录音。选「只用合成音」时，这些词改用手机自己的英语语音，并优先 en-GB。</p>
+    </section>`;
+}
+
+function renderImport() {
+  const preview = importPreview
+    ? `<p>将写入 ${importPreview.words.length} 个词，词表：${esc(importPreview.lists.join("、") || "（无）")}。跳过 ${importPreview.skipped} 行。同名词表会被替换。</p>`
+    : `<p class="fine">每行一个词。可以是 CSV，也可以用制表符、竖线，或「英文 - 中文」。</p>`;
+  const lists = customLists().map((list) => `
+    <li><strong>${esc(list.name)}</strong> · ${list.count} 词
+      <button type="button" class="ghost" data-action="delete-list" data-id="${esc(list.id)}">删除</button></li>`).join("");
+  return `
+    ${backHeader("导入词表")}
+    <section class="panel">
+      <textarea class="answer" id="import-text" placeholder="word,meaning,ipa,list&#10;subsidise,补贴,/ˈsʌbsɪdaɪz/,我的词表&#10;grant,拨款">${esc(importDraft)}</textarea>
+      <div class="bar" style="margin-top:8px">
+        <label class="secondary" style="display:grid;place-items:center">选择 CSV<input id="import-file" type="file" accept=".csv,text/csv,text/plain" hidden></label>
+        <button type="button" class="secondary" data-action="preview-import">检查</button>
+      </div>
+      <div class="fine" style="margin:8px 0">${preview}</div>
+      <button type="button" class="primary" data-action="save-import" ${importPreview?.words.length ? "" : "disabled"}>保存到本机</button>
+    </section>
+    <section class="panel"><h2>已导入</h2><ul class="history">${lists || "<li>还没有导入的词表。</li>"}</ul></section>`;
+}
+
+function renderWrong() {
+  const items = Object.entries(state.wrongBook).map(([id, item]) => {
+    const live = findWord(id) || item;
+    return `<li><strong>${esc(live.word)}</strong> <span class="ipa">${esc(live.ipa || "")}</span><br>${esc(live.meaning || "")}<br><span class="fine">再答对 ${item.remaining} 次移出</span></li>`;
+  }).join("");
+  return `
+    ${backHeader("错词本")}
+    <section class="panel">
+      <p class="fine">答错会进入这里。之后要再答对两次才会移出；中途再错，就重新数两次。</p>
+      <ul class="history">${items || "<li>现在没有错词。</li>"}</ul>
+      <button type="button" class="primary" style="margin-top:12px" data-action="start-wrong">练习这些词</button>
+    </section>`;
+}
+
+function renderHistory() {
+  const items = state.history.map((item) => `
+    <li>
+      <strong>${formatDate(item.date)}</strong>
+      <span class="tag ${item.passed ? "" : "no"}">${item.passed ? "通过" : "未通过"}</span><br>
+      ${esc(item.listsLabel || "")} · ${esc(MODE_LABEL[item.mode] || item.mode)} · ${item.percent}% · ${formatSeconds(item.seconds)}
+    </li>`).join("");
+  return `
+    ${backHeader("练习记录")}
+    <section class="panel">
+      <div class="bar">
+        <button type="button" class="secondary" data-action="export">导出备份</button>
+        <label class="secondary" style="display:grid;place-items:center">导入备份<input id="backup-file" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <ul class="history" style="margin-top:12px">${items || "<li>还没有练习记录。</li>"}</ul>
+    </section>`;
+}
+
+function renderCredits() {
+  if (!credits) {
+    return `${backHeader("发音来源")}<section class="panel"><p>正在读取 credits…</p></section>`;
+  }
+  const summary = credits.summary || {};
+  const voice = credits.ttsVoice || {};
+  const human = (credits.files || []).filter((row) => row.kind === "human");
+  const query = (document.getElementById("credit-filter")?.value || "").trim().toLowerCase();
+  const shown = human.filter((row) => !query || `${row.word} ${row.author} ${row.license}`.toLowerCase().includes(query));
+  const rows = shown.map((row) => `
+    <li><strong>${esc(row.word)}</strong> · ${esc(row.author)} · ${esc(row.license)}
+      ${row.sourceUrl ? `<br><a href="${esc(row.sourceUrl)}" target="_blank" rel="noreferrer">来源页面</a>` : ""}
+      ${row.audioUrl ? ` · <a href="${esc(row.audioUrl)}" target="_blank" rel="noreferrer">音频</a>` : ""}
+    </li>`).join("");
+  return `
+    ${backHeader("发音来源")}
+    <section class="panel">
+      <p>${summary.human || 0} 条真人录音 · ${summary.tts || 0} 条合成 · 共 ${summary.entries || 0} 条，覆盖全部内置词。</p>
+      <p class="fine">${esc(credits.processing || "")}</p>
+    </section>
+    <section class="panel">
+      <h2>合成音</h2>
+      <p>${esc(voice.engine)} · ${esc(voice.voice)} · ${esc(voice.speaker)}</p>
+      <p class="fine">${esc(voice.note || "")}</p>
+      <p class="fine">数据集 <a href="${esc(voice.datasetUrl || "https://www.openslr.org/109/")}" target="_blank" rel="noreferrer">${esc(voice.dataset || "Hi-Fi TTS")}</a>，许可 ${esc(voice.license)}。合成音频可以再分发，但要保留署名。</p>
+    </section>
+    <section class="panel">
+      <h2>真人录音</h2>
+      <p class="fine">来自 Free Dictionary API 指向的维基词典 / Wikimedia Commons 文件，只收文件名带 -uk 的英音。每条的许可证以 credits 为准，常见是 CC BY-SA，也有 CC BY。使用和再分发都要署名；CC BY-SA 的改编还要以相同许可分享。</p>
+      <input class="answer" id="credit-filter" placeholder="搜索单词或作者" value="${esc(query)}">
+      <ul class="credit-list">${rows || "<li>没有匹配的录音。</li>"}</ul>
+    </section>`;
+}
+
+function backHeader(title) {
+  return `<header class="top"><button type="button" class="text-btn" data-action="go" data-href="#/">返回</button><h1>${esc(title)}</h1><span></span></header>`;
+}
+
+function renderPractice() {
+  if (round.phase === "study") return renderStudy();
+  return renderQuestion();
+}
+
+function renderStudy() {
+  const word = findWord(round.questions[round.studyIndex].wordId);
+  const total = round.questions.length;
+  return `
+    ${practiceHeader("先学一遍")}
+    <section class="panel">
+      <p class="fine">${round.studyIndex + 1} / ${total}</p>
+      <div class="progress-line"><span style="width:${((round.studyIndex + 1) / total) * 100}%"></span></div>
+      <p class="prompt-word">${esc(word.word)}</p>
+      <p class="ipa">${esc(word.ipa || "")}</p>
+      <p class="meaning">${esc(word.meaning)}</p>
+      ${word.example ? `<p class="example">${esc(word.example)}</p>` : ""}
+      <p class="fine" id="play-status">${esc(playStatus)}</p>
+      <div class="bar" style="margin-top:12px">
+        <button type="button" class="secondary" data-action="replay">再听</button>
+        <button type="button" class="primary" data-action="study-next">${round.studyIndex + 1 === total ? "开始计时练习" : "下一个"}</button>
+      </div>
+    </section>`;
+}
+
+function renderQuestion() {
+  const question = round.questions[round.index];
+  const word = findWord(question.wordId);
+  const total = round.questions.length;
+  const listen = question.type === "dictation" || question.type === "listen-meaning";
+  const typeLabel = MODE_LABEL[question.type];
+  const roundLabel = MODE_LABEL[round.mode];
+  const showWord = question.type === "en-zh" || round.phase === "feedback";
+  const showMeaning = question.type === "zh-en" || round.phase === "feedback";
+  const limit = round.minutes ? ` / ${round.minutes}:00` : "";
+  let body = "";
+  if (showWord) body += `<p class="prompt-word">${esc(word.word)}</p><p class="ipa">${esc(word.ipa || "")}</p>`;
+  if (listen && round.phase === "ask") body += `<p class="prompt-word">听一听</p>`;
+  if (showMeaning && question.type === "zh-en") body += `<p class="meaning">${esc(word.meaning)}</p>`;
+  if (round.phase === "feedback") {
+    body += `<div class="feedback ${round.lastCorrect ? "ok" : "no"}">${round.lastCorrect ? "对了" : "这次不对"}<br><strong>${esc(word.word)}</strong> ${esc(word.ipa || "")}<br>${esc(word.meaning)}</div>`;
+    body += `<p class="fine">${esc(round.bookNote || "")}</p>`;
+  }
+  if (question.choices && round.phase === "ask") {
+    body += `<div class="choices">${question.choices.map((choice, index) => `<button type="button" class="choice" data-action="choose" data-index="${index}">${esc(choice)}</button>`).join("")}</div>`;
+  }
+  if (question.choices && round.phase === "feedback") {
+    body += `<div class="choices">${question.choices.map((choice) => {
+      const good = choice === word.meaning;
+      const bad = !round.lastCorrect && choice === round.lastAnswer;
+      return `<div class="choice ${good ? "good" : ""} ${bad ? "bad" : ""}">${esc(choice)}</div>`;
+    }).join("")}</div>`;
+  }
+  if ((question.type === "zh-en" || question.type === "dictation") && round.phase === "ask") {
+    body += `<input class="answer" id="answer" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${question.type === "dictation" ? "输入听到的英文" : "输入英文"}">`;
+  }
+  const askButtons = [];
+  if (round.phase === "ask" && (listen || question.type === "en-zh")) {
+    askButtons.push(`<button type="button" class="secondary" data-action="replay">播放</button>`);
+  }
+  if (round.phase === "ask" && (question.type === "zh-en" || question.type === "dictation")) {
+    askButtons.push(`<button type="button" class="primary" data-action="submit-typed">提交</button>`);
+  }
+  const actions = round.phase === "ask"
+    ? askButtons.join("")
+    : `<button type="button" class="primary" data-action="next">${round.index + 1 === total ? "查看成绩" : "下一题"}</button>`;
+  return `
+    <header class="top">
+      <button type="button" class="text-btn" data-action="abandon">结束</button>
+      <div><strong>${esc(typeLabel)}</strong>${round.mode === question.type ? "" : `<div class="fine">${esc(roundLabel)}</div>`}</div>
+      <div class="timer" id="timer">${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}</div>
+    </header>
+    <section class="panel">
+      <p class="fine">${round.index + 1} / ${total}</p>
+      <div class="progress-line"><span style="width:${((round.index + 1) / total) * 100}%"></span></div>
+      ${body}
+      <p class="fine" id="play-status">${esc(playStatus)}</p>
+      <div class="bar" style="margin-top:12px">${actions}</div>
+    </section>`;
+}
+
+function renderResult(result) {
+  const missed = result.missed.length
+    ? result.missed.map((item) => `<li><strong>${esc(item.word)}</strong> <span class="ipa">${esc(item.ipa || "")}</span><br>${esc(item.meaning)}</li>`).join("")
+    : `<li>这一轮没有错词。</li>`;
+  const limit = result.minutes ? ` / ${result.minutes}:00` : "";
+  return `
+    ${backHeader("这一轮")}
+    <article class="panel result-card" id="result-card">
+      <header>
+        <div>
+          <p class="fine">词汇练习</p>
+          <p class="who">${esc(result.displayName)}</p>
+          <p class="fine">${formatDate(result.date)}</p>
+        </div>
+        <p class="stamp ${result.passed ? "pass" : "fail"}">${result.passed ? "通过" : "未通过"}</p>
+      </header>
+      <div class="score-row"><p class="score">${esc(String(result.percent))}<span>%</span></p><p class="fine">${result.correct} / ${result.total}</p></div>
+      <dl class="meta">
+        <div><dt>词表</dt><dd>${esc(result.listsLabel)}</dd></div>
+        <div><dt>模式</dt><dd>${esc(MODE_LABEL[result.mode] || result.mode)}</dd></div>
+        <div><dt>用时</dt><dd>${formatSeconds(result.seconds)}${limit}${result.timedOut ? " · 时间到" : ""}</dd></div>
+        <div><dt>及格线</dt><dd>${result.threshold}%</dd></div>
+      </dl>
+      <h2>这次没记住</h2>
+      <ul class="missed">${missed}</ul>
+    </article>
+    <div class="bar">
+      <button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
+      <button type="button" class="primary" data-action="again">再来一轮</button>
+    </div>`;
+}
+
+function practiceHeader(title) {
+  return `<header class="top"><button type="button" class="text-btn" data-action="abandon">结束</button><h1>${esc(title)}</h1><span class="fine">${round.questions.length} 词</span></header>`;
+}
+
+function afterRender() {
+  const input = document.getElementById("answer");
+  if (input) input.focus();
+  const route = location.hash;
+  if (route === "#/credits" && !credits) loadCredits();
+  if (route === "#/practice" && round && (round.phase === "study" || (round.phase === "ask" && ["dictation", "listen-meaning"].includes(round.questions[round.index].type)))) {
+    const word = round.phase === "study"
+      ? findWord(round.questions[round.studyIndex].wordId)
+      : findWord(round.questions[round.index].wordId);
+    playStatus = "正在播放…";
+    const status = document.getElementById("play-status");
+    if (status) status.textContent = playStatus;
+    speakWord(word, state.settings).then((result) => {
+      playStatus = result.via === "device" ? "正在用设备语音播放" : "";
+      const node = document.getElementById("play-status");
+      if (node) node.textContent = playStatus;
+    }).catch(() => {
+      playStatus = "没有播放出来，点「播放」再试一次";
+      const node = document.getElementById("play-status");
+      if (node) node.textContent = playStatus;
+    });
+  }
+}
+
+async function loadCredits() {
+  try {
+    const response = await fetch(new URL("data/audio-credits.json", document.baseURI));
+    credits = await response.json();
+  } catch {
+    credits = { summary: {}, ttsVoice: {}, files: [], processing: "发音说明没有加载。" };
+  }
+  if (location.hash === "#/credits") render();
+}
+
+function startRound(mode, options = {}) {
+  homeNote = "";
+  const words = options.allWrong
+    ? allWords().filter((word) => state.wrongBook[word.id])
+    : selectedWords();
+  const questions = buildRound({
+    words,
+    bank: allWords(),
+    wrongBook: state.wrongBook,
+    size: state.settings.roundSize,
+    mode,
+  });
+  if (!questions.length) {
+    homeNote = mode === "wrong" ? "错词本是空的，或所选词表里没有错词。" : "所选词表里没有词。";
+    go("#/");
+    return;
+  }
+  const limit = state.settings.minutes * 60;
+  round = {
+    mode,
+    questions,
+    index: 0,
+    studyIndex: 0,
+    phase: state.settings.studyFirst ? "study" : "ask",
+    correct: 0,
+    missed: [],
+    startedAt: state.settings.studyFirst ? null : Date.now(),
+    deadline: state.settings.studyFirst || !limit ? null : Date.now() + limit * 1000,
+    listIds: options.allWrong ? [...new Set(words.map((word) => word.listId))] : activeListIds(),
+    threshold: state.settings.threshold,
+    minutes: state.settings.minutes,
+    result: null,
+    lastCorrect: null,
+    lastAnswer: "",
+    bookNote: "",
+  };
+  playStatus = "";
+  saveRound();
+  go("#/practice");
+}
+
+function beginQuiz() {
+  const limit = round.minutes * 60;
+  round.phase = "ask";
+  round.startedAt = Date.now();
+  round.deadline = limit ? Date.now() + limit * 1000 : null;
+  playStatus = "";
+  saveRound();
+  render();
+}
+
+function gradeCurrent(answer) {
+  const question = round.questions[round.index];
+  const word = findWord(question.wordId);
+  let ok = false;
+  if (question.type === "zh-en") ok = isTranslationCorrect(answer, word, allWords());
+  else if (question.type === "dictation") ok = isCorrect(answer, word);
+  else ok = answer === word.meaning;
+  const before = state.wrongBook[word.id]?.remaining;
+  state.wrongBook = applyAnswer(state.wrongBook, word, ok);
+  saveState(state);
+  if (ok) round.correct += 1;
+  else round.missed.push(word.id);
+  round.lastCorrect = ok;
+  round.lastAnswer = answer;
+  round.phase = "feedback";
+  if (!ok) round.bookNote = "已记入错词本。之后再答对 2 次就会移出；中间再错会重新计算。";
+  else if (before === 1) round.bookNote = "这个词已从错词本移出。";
+  else if (before === 2) round.bookNote = "错词本里还差 1 次答对。";
+  else round.bookNote = "";
+  saveRound();
+  render();
+}
+
+function finish(timedOut) {
+  if (!round || round.phase === "done" || round.closing) return;
+  round.closing = true;
+  const start = round.phase === "feedback" ? round.index + 1 : round.index;
+  for (let i = start; i < round.questions.length; i += 1) {
+    const word = findWord(round.questions[i].wordId);
+    if (!word) continue;
+    state.wrongBook = applyAnswer(state.wrongBook, word, false);
+    round.missed.push(word.id);
+  }
+  saveState(state);
+  const elapsed = round.startedAt ? Math.round((Date.now() - round.startedAt) / 1000) : 0;
+  const cap = round.minutes ? round.minutes * 60 : 0;
+  const seconds = cap ? Math.min(elapsed, cap) : elapsed;
+  const total = round.questions.length;
+  const correct = round.correct;
+  const percent = Number(formatPercent(correct, total));
+  const missedWords = [];
+  const seen = new Set();
+  for (const id of round.missed) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const word = findWord(id);
+    if (word) missedWords.push({ id, word: word.word, ipa: word.ipa || "", meaning: word.meaning });
+  }
+  const result = {
+    id: crypto.randomUUID(),
+    date: new Date().toISOString(),
+    displayName: state.settings.displayName,
+    listsLabel: listsLabel(round.listIds),
+    listIds: round.listIds,
+    mode: round.mode,
+    correct,
+    total,
+    percent,
+    passed: correct * 100 >= round.threshold * total,
+    seconds,
+    timedOut: Boolean(timedOut),
+    threshold: round.threshold,
+    minutes: round.minutes,
+    missed: missedWords,
+  };
+  state = pushHistory(state, result);
+  saveState(state);
+  round.phase = "done";
+  round.result = result;
+  saveRound();
+  go("#/result");
+}
+
+function timeout() {
+  if (!round || round.phase === "done" || round.phase === "study" || !round.deadline) return;
+  if (Date.now() + 200 < round.deadline) return;
+  finish(true);
+}
+
+function ensureTimer() {
+  if (timerId) return;
+  timerId = window.setInterval(() => {
+    const node = document.getElementById("timer");
+    if (!round || !round.deadline || round.phase === "done" || round.phase === "study") return;
+    const left = round.deadline - Date.now();
+    if (node) {
+      node.textContent = `${clock(left)}${round.minutes ? ` / ${round.minutes}:00` : ""}`;
+      node.classList.toggle("urgent", left < 60000);
+    }
+    if (left <= 0) timeout();
+  }, 250);
+}
+
+function readSettingsFromForm() {
+  const size = document.getElementById("set-size");
+  if (!size) return;
+  state.settings = clampSettings({
+    ...state.settings,
+    roundSize: size.value,
+    minutes: document.getElementById("set-minutes").value,
+    threshold: document.getElementById("set-threshold").value,
+    displayName: document.getElementById("set-name").value,
+  });
+  saveState(state);
+}
+
+app.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-action]");
+  if (!target) return;
+  const action = target.dataset.action;
+  if (action === "go") go(target.dataset.href);
+  else if (action === "toggle-list") {
+    const ids = new Set(activeListIds());
+    if (ids.has(target.dataset.id)) ids.delete(target.dataset.id);
+    else ids.add(target.dataset.id);
+    state.settings.selectedListIds = [...ids];
+    saveState(state);
+    render();
+  } else if (action === "select-all") {
+    state.settings.selectedListIds = visibleLists().map((list) => list.id);
+    saveState(state);
+    render();
+  } else if (action === "select-none") {
+    state.settings.selectedListIds = [];
+    saveState(state);
+    render();
+  } else if (action === "mode") {
+    chosenMode = target.dataset.mode;
+    render();
+  } else if (action === "start") startRound(chosenMode);
+  else if (action === "start-wrong") {
+    chosenMode = "wrong";
+    startRound("wrong", { allWrong: true });
+  } else if (action === "study-next") {
+    if (round.studyIndex + 1 >= round.questions.length) beginQuiz();
+    else {
+      round.studyIndex += 1;
+      playStatus = "";
+      saveRound();
+      render();
+    }
+  } else if (action === "choose") {
+    const choice = round.questions[round.index].choices[Number(target.dataset.index)];
+    gradeCurrent(choice);
+  } else if (action === "submit-typed") {
+    gradeCurrent(document.getElementById("answer")?.value || "");
+  } else if (action === "next") {
+    if (round.index + 1 >= round.questions.length) finish(false);
+    else {
+      round.index += 1;
+      round.phase = "ask";
+      playStatus = "";
+      saveRound();
+      render();
+    }
+  } else if (action === "replay") {
+    const word = round.phase === "study"
+      ? findWord(round.questions[round.studyIndex].wordId)
+      : findWord(round.questions[round.index].wordId);
+    playStatus = "正在播放…";
+    const node = document.getElementById("play-status");
+    if (node) node.textContent = playStatus;
+    speakWord(word, state.settings).catch(() => {
+      const status = document.getElementById("play-status");
+      if (status) status.textContent = "没有播放出来";
+    });
+  } else if (action === "abandon") {
+    round = null;
+    saveRound();
+    go("#/");
+  } else if (action === "again") {
+    const mode = round?.result?.mode || chosenMode;
+    startRound(mode);
+  } else if (action === "voice") {
+    state.settings.voice = target.dataset.voice === "tts" ? "tts" : "human";
+    saveState(state);
+    render();
+  } else if (action === "preview-import") previewImport(document.getElementById("import-text").value);
+  else if (action === "save-import") saveImport();
+  else if (action === "delete-list") {
+    state.customWords = state.customWords.filter((word) => word.listId !== target.dataset.id);
+    saveState(state);
+    render();
+  } else if (action === "export") downloadBackup();
+});
+
+app.addEventListener("change", (event) => {
+  if (event.target.id === "study-first") {
+    state.settings.studyFirst = event.target.checked;
+    saveState(state);
+  } else if (event.target.id === "import-file") {
+    const file = event.target.files[0];
+    if (!file) return;
+    file.text().then((text) => {
+      document.getElementById("import-text").value = text;
+      previewImport(text);
+    });
+  } else if (event.target.id === "backup-file") {
+    const file = event.target.files[0];
+    if (!file) return;
+    file.text().then((text) => {
+      try {
+        const next = applyImport(JSON.parse(text));
+        if (!window.confirm("用这份备份替换本机的设置、错词本、练习记录和导入的词表？内置词库不会变。")) return;
+        state = next;
+        saveState(state);
+        importPreview = null;
+        go("#/history");
+      } catch {
+        window.alert("这个文件不是本应用的备份。");
+      }
+    });
+  } else if (event.target.id === "set-size" || event.target.id === "set-minutes" || event.target.id === "set-threshold" || event.target.id === "set-name") {
+    readSettingsFromForm();
+  }
+});
+
+app.addEventListener("input", (event) => {
+  if (event.target.id === "credit-filter" && credits) {
+    const query = event.target.value.trim().toLowerCase();
+    const human = credits.files.filter((row) => row.kind === "human" && (!query || `${row.word} ${row.author} ${row.license}`.toLowerCase().includes(query)));
+    const list = document.querySelector(".credit-list");
+    if (list) {
+      list.innerHTML = human.map((row) => `<li><strong>${esc(row.word)}</strong> · ${esc(row.author)} · ${esc(row.license)}${row.sourceUrl ? `<br><a href="${esc(row.sourceUrl)}" target="_blank" rel="noreferrer">来源页面</a>` : ""}</li>`).join("") || "<li>没有匹配的录音。</li>";
+    }
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.id === "answer") {
+    event.preventDefault();
+    gradeCurrent(event.target.value || "");
+  }
+});
+
+function previewImport(text) {
+  importDraft = text;
+  importPreview = rowsToWords(parseTable(text));
+  render();
+}
+
+function saveImport() {
+  if (!importPreview?.words.length) return;
+  state.customWords = mergeCustom(state.customWords, importPreview.words);
+  const ids = new Set(activeListIds());
+  for (const word of importPreview.words) ids.add(word.listId);
+  state.settings.selectedListIds = [...ids];
+  saveState(state);
+  importPreview = null;
+  importDraft = "";
+  go("#/");
+}
+
+function downloadBackup() {
+  const blob = new Blob([JSON.stringify(exportPayload(state), null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `vocab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function boot() {
+  try {
+    const response = await fetch(new URL("data/words.json", document.baseURI));
+    if (!response.ok) throw new Error(String(response.status));
+    bank = await response.json();
+  } catch {
+    app.innerHTML = `<section class="panel"><h1>词库没有加载</h1><p>请用本地服务器打开这个页面，不要直接双击 HTML 文件。例如：<br><code>python3 -m http.server</code></p></section>`;
+    return;
+  }
+  try {
+    const saved = sessionStorage.getItem("vocabtrainer.round");
+    if (saved) round = JSON.parse(saved);
+  } catch {
+    round = null;
+  }
+  ensureTimer();
+  if (!location.hash) location.hash = "#/";
+  else render();
+}
+
+window.addEventListener("hashchange", render);
+boot();
