@@ -150,7 +150,7 @@ function renderHome() {
     </button>`).join("");
   return `
     <header class="top">
-      <div class="brand"><div class="seal">词</div><div><h1>词汇练习</h1><p class="sub">内置 Jade 的 IELTS 词库，也可以导入自己的词表</p></div></div>
+      <div class="brand"><div class="seal" aria-hidden="true">L</div><div><h1>LibreLex</h1><p class="sub">内置 Jade 的 IELTS 词库，也可以导入自己的词表</p></div></div>
       <button type="button" class="icon-btn" data-action="go" data-href="#/settings" aria-label="设置">设</button>
     </header>
     <section class="panel">
@@ -379,7 +379,7 @@ function renderResult(result) {
     <article class="panel result-card" id="result-card">
       <header>
         <div>
-          <p class="fine">词汇练习</p>
+          <p class="fine">LibreLex</p>
           <p class="who">${esc(result.displayName)}</p>
           <p class="fine">${formatDate(result.date)}</p>
         </div>

@@ -1,6 +1,6 @@
-# 设计说明
+# LibreLex 设计说明
 
-本文只描述这个仓库里已经实现的行为。没有使用人数，也没有考试成绩。
+本文只描述这个仓库里已经实现的行为。没有使用人数，也没有考试成绩。产品名叫 LibreLex；Libre 取自由之意。页面可以放在 iframe 里，不会把自己跳到顶层窗口。
 
 ## 要解决的问题
 
@@ -71,9 +71,9 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 ---
 
-# Design notes
+# LibreLex design notes
 
-This note describes only what the repository does. It does not report usage or scores.
+This note describes only what the repository does. It does not report usage or scores. The product name is LibreLex; Libre means freedom. The page can sit in an iframe and does not navigate the parent window.
 
 ## The problem
 

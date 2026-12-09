@@ -1,8 +1,8 @@
-# 词汇练习 · Vocabulary trainer
+# LibreLex
 
-Jade 的 IELTS 词汇练习，也是一个任何人都能用的静态网页。内置词库来自她 Class 12 到 Class 27 的课堂笔记。练习记录只存在自己的浏览器里。代码用 MIT 许可证；发音文件各自带许可证，不在 MIT 授权范围内。
+LibreLex 是 Jade 的 IELTS 词汇练习，也是一个任何人都能用的静态网页。Libre 取自由之意。内置词库来自她 Class 12 到 Class 27 的课堂笔记。练习记录只存在自己的浏览器里。代码用 MIT 许可证；发音文件各自带许可证，不在 MIT 授权范围内。页面不跳出 iframe，可以嵌进别的网站。仓库名和 Pages 地址保持不变：`https://jade-tianqi-yang.github.io/ielts-vocab/`。
 
-This is Jade's IELTS vocabulary trainer, and a static web app anyone can use. The built-in word bank comes from her Class 12–27 notes. Practice history stays in the browser. The code is MIT; audio files keep their own licenses and are not covered by that grant.
+LibreLex is Jade's IELTS vocabulary trainer, and a static web app anyone can use. Libre means freedom. The built-in word bank comes from her Class 12–27 notes. Practice history stays in the browser. The code is MIT; audio files keep their own licenses and are not covered by that grant. The page does not break out of an iframe, so another site can embed it. The repository name and the Pages URL stay `https://jade-tianqi-yang.github.io/ielts-vocab/`.
 
 ## 做什么 · What it does
 
