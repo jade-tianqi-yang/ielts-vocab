@@ -142,8 +142,15 @@ h2::after, .brand h1::after {
   color: var(--ink);
   font-size: 1.2rem;
 }
-.chip { align-items: center; flex-wrap: nowrap; overflow-wrap: normal; }
-.chip-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.chip { align-items: center; flex-wrap: nowrap; overflow-wrap: normal; gap: 10px; }
+.chip-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
 .chip small { flex: none; white-space: nowrap; }
 .chip small, .mode span { color: var(--muted); font-size: 0.82rem; }
 .chip.on, .mode.on {
@@ -329,8 +336,26 @@ textarea.answer { min-height: 140px; resize: vertical; }
 .log-row .fine { display: block; margin-top: 4px; }
 .slot-hidden { visibility: hidden; pointer-events: none; }
 .practice-bar { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 8px; z-index: 2; }
-.spell-input.good { box-shadow: inset 0 -2px 0 var(--ok); }
-.spell-input.bad { box-shadow: inset 0 -2px 0 var(--fail); }
+.spell-field { position: relative; margin: 12px 0 4px; }
+.spell-field .slots { margin: 0; }
+.spell-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  appearance: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-size: 16px;
+}
 @media (max-width: 640px) {
   .summary strong { font-size: 1.15rem; }
   .summary span { font-size: 0.68rem; }

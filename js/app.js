@@ -290,7 +290,7 @@ function renderHistory() {
     const correct = Number.isFinite(Number(item.correct)) ? Number(item.correct) : null;
     const score = correct != null && total != null ? `${correct}/${total}` : "成绩未记录";
     const passed = item.passed == null ? "未记录" : (item.passed ? "通过" : "未通过");
-    const seconds = Number.isFinite(Number(item.seconds)) ? formatSeconds(Number(item.seconds)) : "用时未记录";
+    const seconds = Number.isFinite(Number(item.seconds)) ? `用时 ${formatSeconds(Number(item.seconds))}` : "用时未记录";
     return `
       <li class="log-row">
         <strong>${item.date ? formatDate(item.date) : "日期未记录"}</strong>
@@ -471,8 +471,8 @@ function renderQuestion() {
     }).join("")}</div>`;
   } else if (spelling) {
     const tone = asking ? "" : (round.lastCorrect ? " good" : " bad");
-    answerArea = `${renderSlots(word, question)}
-      <input id="spell-input" class="answer spell-input${tone}" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="拼写" value="${esc(round.letters || "")}" ${asking ? "" : "disabled"}>`;
+    answerArea = `<div class="spell-field${tone}">${renderSlots(word, question)}
+      <input id="spell-input" class="spell-input" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="拼写" value="${esc(round.letters || "")}" ${asking ? "" : "disabled"}></div>`;
   }
   const status = asking ? "" : (round.lastCorrect ? "对了" : "这次不对");
   const compare = asking || round.lastCorrect ? "" : compareHtml(question, word);
@@ -552,7 +552,7 @@ function practiceHeader(title) {
 
 function afterRender() {
   const spell = document.getElementById("spell-input");
-  if (spell && !spell.disabled) spell.focus();
+  if (spell && !spell.disabled) spell.focus({ preventScroll: true });
   const input = document.getElementById("answer");
   if (input) input.focus();
   const route = location.hash;

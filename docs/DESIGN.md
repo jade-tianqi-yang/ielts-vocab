@@ -20,7 +20,7 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 选完一个选项之后马上播放正确发音，并写出英文、音标和中文。听一遍正确的声音，比只看对错更容易把词和意思接上。中选英是新的选择题：题面是中文，四个选项是英文。中译英仍然是拼写。混合模式里五种题都会出现。
 
-拼写题用空格显示词的长度。词和词之间的空格留成空隙，a / an / the 直接写出，连字符和撇号也直接写出，因为这些不是要回忆的字母。括号里的说明，例如 run over (time)，不要求拼出来，空格也不为它留位置；判分仍然接受不带括号的写法。每一题随机给一种提示：词性、把目标词挖空的例句，或前两个字母。中文意思一直看着。字母用手机自己的键盘输入，空格跟着已经打进去的字母一起变。
+拼写题用空格显示词的长度。词和词之间的空格留成空隙，a / an / the 直接写出，连字符和撇号也直接写出，因为这些不是要回忆的字母。括号里的说明，例如 run over (time)，不要求拼出来，空格也不为它留位置；判分仍然接受不带括号的写法。每一题随机给一种提示：词性、把目标词挖空的例句，或前两个字母。中文意思一直看着。字母用手机自己的键盘打进空格里，输入框盖在空格上、画面上不另显示一栏。
 
 一轮结束可以「巩固本轮错词」。这一轮只用刚才错过的词，题型混合。某个词再错，就排到后面几题再出现，直到每个词至少答对一次，这一轮才结束。错词本的规则没有变：一个错词以后还要再答对两次，才会从错词本里消失。巩固这一轮不计时，避免时间到了却还有词没练会。
 
@@ -110,7 +110,7 @@ A wrong answer shows 你的答案 beside 正确答案. Choice questions already 
 
 After a choice, the app plays the correct pronunciation and shows the English word, its IPA and the Chinese meaning. Hearing the right sound ties the form to the meaning. 中选英 is the new choice task: the prompt is Chinese and the four options are English words. 中译英 is still typed spelling. Mixed mode draws from all five tasks.
 
-Spelling questions show one slot per letter. Spaces between words stay as gaps. A leading a, an or the is written out, and hyphens and apostrophes are shown as themselves, because those are not letters to recall. A parenthetical note such as run over (time) is not required and has no slots; grading still accepts the head without the note. Each spelling question shows one hint, chosen from the part of speech, the example with the target blanked, or the first two letters. The Chinese meaning stays on screen. Letters are typed with the phone keyboard and the slots follow them.
+Spelling questions show one slot per letter. Spaces between words stay as gaps. A leading a, an or the is written out, and hyphens and apostrophes are shown as themselves, because those are not letters to recall. A parenthetical note such as run over (time) is not required and has no slots; grading still accepts the head without the note. Each spelling question shows one hint, chosen from the part of speech, the example with the target blanked, or the first two letters. The Chinese meaning stays on screen. Letters are typed with the phone keyboard into the slots. The input sits over the slots and is not a second visible field.
 
 巩固本轮错词 starts a round made only of the words missed just now, with mixed tasks. A word that is missed again is placed a few questions later, and the round ends only when every word in it has been answered correctly once. The wrong-word book is unchanged: a miss still needs two later correct answers before it leaves the book. This consolidation round is untimed, so the clock cannot end it while a word is still unlearned.
 
