@@ -2,7 +2,7 @@ import { speakWord } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
 import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
-import { assembleAnswer, blankedExample, practiceHead, presentSlots, slotText } from "./engine/spell.js";
+import { assembleAnswer, blankedExample, practiceHead, presentSlots } from "./engine/spell.js";
 import { applyImport, clampSettings, exportPayload, loadState, practiceSummary, pushHistory, saveState } from "./engine/store.js";
 
 const MODES = [
@@ -463,9 +463,6 @@ function renderQuestion() {
     answerArea = `<div class="spell-field${tone}">${renderSlots(word, question)}
       <input id="spell-input" class="spell-input" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="拼写" value="${esc(round.letters || "")}" ${asking ? "" : "disabled"}></div>`;
   }
-  const correctLine = spelling
-    ? `<p class="correct-line">${!asking && !round.lastCorrect ? `<span>正确答案</span> ${esc(slotText(presentSlots(word, null)))}` : ""}</p>`
-    : "";
   const canReplay = listen || question.type === "en-zh" || question.type === "zh-en-choice";
   const finished = round.index + 1 >= round.questions.length;
   const primaryLabel = asking && spelling ? "提交" : (finished && !asking ? "查看成绩" : "下一题");
@@ -486,7 +483,6 @@ function renderQuestion() {
       <div class="prompt-slot">${prompt}</div>
       <div class="secondary-slot">${secondary}</div>
       <div class="answer-slot">${answerArea}</div>
-      ${correctLine}
       <p class="fine play-status" id="play-status">${esc(playStatus)}</p>
       <div class="bar practice-bar">
         <button type="button" class="secondary${canReplay ? "" : " slot-hidden"}" data-action="replay" tabindex="${canReplay ? "0" : "-1"}">播放</button>
