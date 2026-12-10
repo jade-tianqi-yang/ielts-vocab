@@ -110,7 +110,8 @@ export function dayKey(value) {
 export function practiceSummary(history, now = new Date()) {
   const list = Array.isArray(history) ? history.filter((item) => item && typeof item === "object") : [];
   const rounds = list.length;
-  const passedCount = list.filter((item) => item.passed).length;
+  const passedCount = list.filter((item) => item.passed === true).length;
+  const failedCount = list.filter((item) => item.passed === false).length;
   const passRate = rounds ? Math.round((passedCount * 1000) / rounds) / 10 : 0;
   const days = new Set(list.map((item) => dayKey(item.date)).filter(Boolean));
   const cursor = new Date(now);
@@ -121,5 +122,5 @@ export function practiceSummary(history, now = new Date()) {
     streak += 1;
     cursor.setDate(cursor.getDate() - 1);
   }
-  return { rounds, passRate, practiceDays: days.size, streak };
+  return { rounds, passedCount, failedCount, passRate, practiceDays: days.size, streak };
 }

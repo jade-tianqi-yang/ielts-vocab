@@ -129,6 +129,8 @@ test("practice summary counts rounds, pass rate and consecutive days", () => {
     { passed: true },
   ], now);
   assert.equal(summary.rounds, 5);
+  assert.equal(summary.passedCount, 4);
+  assert.equal(summary.failedCount, 1);
   assert.equal(summary.passRate, 80);
   assert.equal(summary.practiceDays, 4);
   assert.equal(summary.streak, 3);

@@ -20,7 +20,7 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 选完一个选项之后马上播放正确发音，并写出英文、音标和中文。听一遍正确的声音，比只看对错更容易把词和意思接上。中选英是新的选择题：题面是中文，四个选项是英文。中译英仍然是拼写。混合模式里五种题都会出现。
 
-拼写题用空格显示词的长度。词和词之间的空格留成空隙，a / an / the 直接写出，连字符和撇号也直接写出，因为这些不是要回忆的字母。括号里的说明，例如 run over (time)，不要求拼出来，空格也不为它留位置；判分仍然接受不带括号的写法。每一题随机给一种提示：词性、把目标词挖空的例句，或前两个字母。中文意思一直看着。手机上可以用屏幕字母键，也可以用系统键盘，字母按顺序填进空格。
+拼写题用空格显示词的长度。词和词之间的空格留成空隙，a / an / the 直接写出，连字符和撇号也直接写出，因为这些不是要回忆的字母。括号里的说明，例如 run over (time)，不要求拼出来，空格也不为它留位置；判分仍然接受不带括号的写法。每一题随机给一种提示：词性、把目标词挖空的例句，或前两个字母。中文意思一直看着。字母用手机自己的键盘输入，空格跟着已经打进去的字母一起变。
 
 一轮结束可以「巩固本轮错词」。这一轮只用刚才错过的词，题型混合。某个词再错，就排到后面几题再出现，直到每个词至少答对一次，这一轮才结束。错词本的规则没有变：一个错词以后还要再答对两次，才会从错词本里消失。巩固这一轮不计时，避免时间到了却还有词没练会。
 
@@ -42,7 +42,7 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 一轮结束的成绩卡包含日期和时间、词表、模式、这一轮是普通练习还是巩固本轮错词、词数、正确数、正确率、用时、及格线、通过与否，以及错词的音标和中文。它按手机竖屏排版，方便截图发给老师。成绩卡上的名字默认是 Jade，可以在设置里改。
 
-练习记录页上方有总轮数、通过率、连续天数和练习天数。每一条记录都带上面这些字段，以及这一轮错过的词。点开一条记录会打开当时的成绩卡，可以截图。更早保存的记录如果缺了新字段，页面只显示它已经有的内容，不会丢掉这条记录。
+练习记录页上方有总轮数、通过、未通过、通过率和练习天数。每一行是日期时间、普通或巩固、词数、答对/总题、用时、通过与否。错词留在这一轮的成绩卡和错词本里，不写进记录列表。更早的记录如果缺了字段，只显示它已经有的内容。
 
 ## 数据怎么来的
 
@@ -110,7 +110,7 @@ A wrong answer shows 你的答案 beside 正确答案. Choice questions already 
 
 After a choice, the app plays the correct pronunciation and shows the English word, its IPA and the Chinese meaning. Hearing the right sound ties the form to the meaning. 中选英 is the new choice task: the prompt is Chinese and the four options are English words. 中译英 is still typed spelling. Mixed mode draws from all five tasks.
 
-Spelling questions show one slot per letter. Spaces between words stay as gaps. A leading a, an or the is written out, and hyphens and apostrophes are shown as themselves, because those are not letters to recall. A parenthetical note such as run over (time) is not required and has no slots; grading still accepts the head without the note. Each spelling question shows one hint, chosen from the part of speech, the example with the target blanked, or the first two letters. The Chinese meaning stays on screen. Letters can be typed on the system keyboard or tapped on the on-screen keys, and they fill the slots in order.
+Spelling questions show one slot per letter. Spaces between words stay as gaps. A leading a, an or the is written out, and hyphens and apostrophes are shown as themselves, because those are not letters to recall. A parenthetical note such as run over (time) is not required and has no slots; grading still accepts the head without the note. Each spelling question shows one hint, chosen from the part of speech, the example with the target blanked, or the first two letters. The Chinese meaning stays on screen. Letters are typed with the phone keyboard and the slots follow them.
 
 巩固本轮错词 starts a round made only of the words missed just now, with mixed tasks. A word that is missed again is placed a few questions later, and the round ends only when every word in it has been answered correctly once. The wrong-word book is unchanged: a miss still needs two later correct answers before it leaves the book. This consolidation round is untimed, so the clock cannot end it while a word is still unlearned.
 
@@ -124,7 +124,7 @@ A miss enters the wrong-word list with two correct answers still required. Each 
 
 The result card shows the date and time, lists, mode, whether the round was a normal round or 巩固本轮错词, word count, correct count, percent, time, threshold, pass or fail, and each missed word with IPA and Chinese. It is laid out for a phone screenshot. The name on the card defaults to Jade and can be changed.
 
-The practice log opens with total rounds, pass rate, consecutive days and the number of days practiced. Each record carries the same fields and the words missed in that round. Opening a record shows that round's result card. Older records that lack a new field stay in the list and show the fields they have.
+The practice log opens with total rounds, passes, fails, pass rate, and days practiced. Each row is the date and time, normal or consolidation, word count, correct/total, time, and pass or fail. Missed words stay on the result card and in the wrong-word book. Older records that lack a field stay in the list and show what they have.
 
 ## Data
 
