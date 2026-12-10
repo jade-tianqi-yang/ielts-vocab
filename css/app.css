@@ -292,6 +292,37 @@ textarea.answer { min-height: 140px; resize: vertical; }
 .tag { margin-left: 8px; color: var(--ok); font-size: 0.82rem; letter-spacing: 0.08em; }
 .tag.no { color: var(--fail); }
 
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin: 0 0 28px;
+}
+.summary div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.summary strong {
+  font-size: clamp(1.4rem, 4vw, 1.8rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.summary span { color: var(--muted); font-size: 0.78rem; }
+.history li { display: block; }
+.history-open {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.history-open .missed { margin-top: 10px; }
+@media (max-width: 640px) {
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .slots { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin: 18px 0; }
 .slot, .slot-mark, .slot.fixed {
   min-width: 1.15em;

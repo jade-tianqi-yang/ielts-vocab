@@ -6,11 +6,11 @@
 
 Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整理稿中。原来的练习没有把这些课收成一本可以离线使用的词库，也没有为每条词准备可以再分发的英音。这个项目做两件事：把笔记规范成一个词库，并让每一条都能在手机上播放，而且练习时不再请求外部接口。
 
-它同时也是一个公开工具。Jade 的词库是内置默认词表。别人可以导入自己的 CSV，设置每轮词数、时间和及格线。代码按 MIT 发布，以便以后可以商用；发音文件单独授权。
+它同时也是一个公开工具。Jade 的词库是内置默认词表。别人可以导入自己的 CSV，并改时间和及格线。一轮的词数由所选词表决定。代码按 MIT 发布，以便以后可以商用；发音文件单独授权。
 
 ## 练习是怎样设计的
 
-默认一轮 50 个词、15 分钟、正确率达到 95% 才通过。这三个数在设置里可以改，并写入 `localStorage`。时间设为 0 表示不限时。及格的判断是 `答对数 × 100 ≥ 及格线 × 题数`。50 题、95% 时，48 题通过（96%），47 题是 94%，不通过。词表不够 50 个时，这一轮就用现有的全部，及格线仍按实际题数计算。已经保存在浏览器里、并且仍是旧默认值 25 词 / 10 分钟的设置，会在读取时改成 50 / 15；如果其中一项已经被改过，就保持原样。练习记录、错词本和导入的词表不会被改掉。
+一轮最多 40 个词。只选一个词表时，这一轮用该表的全部词；如果这一表以后超过 40 个，也只取 40 个，并优先取错词本里的词。选两个或更多词表时，一共 40 个：先放错词本里的词，再把剩下的名额大致平均分到每个所选词表，同一词只出现一次。选中的词不够 40 个时，就用全部。开始按钮上写着这一轮实际的词数。时间和及格线仍在设置里，默认 15 分钟、95%，并写入 `localStorage`。时间设为 0 表示不限时。及格的判断是 `答对数 × 100 ≥ 及格线 × 题数`。40 题、95% 时，38 题通过，37 题是 92.5%，不通过。33 题时，32 题通过，31 题不通过。已经保存在浏览器里、并且仍是旧默认值 25 词 / 10 分钟的设置，会在读取时把时间改成 15 分钟；词数不再单独保存。如果时间或词数其中一项已经被改过，时间就保持原样。练习记录、错词本和导入的词表不会被改掉。
 
 先学一遍是可选项。它在计时开始之前展示单词、音标、中文和发音。计时从第一道题开始。时间到了，还没做的题算错。
 
@@ -38,9 +38,11 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 打字判断忽略大小写和首尾空格，并接受成对的英式 / 美式拼写（-ise/-ize、-our/-or，以及 centre/center 这类成对词）。词条开头的 a / an / the / to 可以不打。听写只接受当前这一个词。中译英里，如果两条词的中文完全一样（例如 subsidise 和 subsidy 都是「补贴」），打其中任意一个都算对。
 
-答错会进入错词本，并记下「还要再对 2 次」。之后每答对一次减 1，减到 0 就移出。中途再错，次数回到 2。进入错词本的那一次答错本身不算在这两次里。普通练习会优先抽所选词表里的错词，再用其他词补满，然后打乱顺序，所以复习不是只发生在错词回炉里。错词本页面上的「练习这些词」则不按首页的词表筛选，而是练习当前错词本里还在词库中的全部词。
+答错会进入错词本，并记下「还要再对 2 次」。之后每答对一次减 1，减到 0 就移出。中途再错，次数回到 2。进入错词本的那一次答错本身不算在这两次里。普通练习会优先抽所选词表里的错词，再按上面的 40 词规则补满，然后打乱顺序，所以复习不是只发生在错词回炉里。错词本页面上的「练习这些词」不按首页的词表筛选，最多仍是 40 个。
 
-一轮结束的成绩卡包含日期、词表、模式、正确率、用时、及格线、通过与否，以及错词的音标和中文。它按手机竖屏排版，方便截图发给老师。成绩卡上的名字默认是 Jade，可以在设置里改。
+一轮结束的成绩卡包含日期和时间、词表、模式、这一轮是普通练习还是巩固本轮错词、词数、正确数、正确率、用时、及格线、通过与否，以及错词的音标和中文。它按手机竖屏排版，方便截图发给老师。成绩卡上的名字默认是 Jade，可以在设置里改。
+
+练习记录页上方有总轮数、通过率、连续天数和练习天数。每一条记录都带上面这些字段，以及这一轮错过的词。点开一条记录会打开当时的成绩卡，可以截图。更早保存的记录如果缺了新字段，页面只显示它已经有的内容，不会丢掉这条记录。
 
 ## 数据怎么来的
 
@@ -76,7 +78,7 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 - Class 1–11 还在笔记里，格式不统一，这一版没有收。
 - 错词只要求之后答对两次，没有按天安排的间隔重复。
-- 没有进度曲线，只有每次练习的列表。
+- 练习记录有总轮数、通过率和练习天数，还没有按次画出的正确率曲线。
 - 导入词的语音取决于设备和网络，不能保证和内置的 Piper 英音一致。
 - 词性在 Class 16 之后大多空着，因为原表没有这一列。
 
@@ -92,11 +94,11 @@ This note describes only what the repository does. It does not report usage or s
 
 The Class 12–27 vocabulary already existed in the class notes, split across several write-ups. There was no offline bank of those lists, and no redistributable British audio for each entry. This project normalizes the notes into one bank and gives every entry a recording that plays on a phone without a network call during practice.
 
-It is also a public tool. Jade's bank is the default. Other people can import a CSV and change the round length, time limit, and pass mark. The code is MIT so it can be used commercially later. The audio is licensed separately.
+It is also a public tool. Jade's bank is the default. Other people can import a CSV and change the time limit and pass mark. Round length follows the lists that are selected. The code is MIT so it can be used commercially later. The audio is licensed separately.
 
 ## How practice is shaped
 
-A round defaults to 50 words, 15 minutes, and a 95% pass mark. All three are settings stored in `localStorage`. A time limit of 0 means the round is untimed. A round passes when `correct × 100 ≥ threshold × number of questions`. At 50 questions and 95%, 48 correct is a pass (96%) and 47 correct is 94%, a fail. If the selected lists have fewer than 50 words, the round uses all of them and the threshold still applies to that smaller total. A saved setting that is still the old pair of 25 words and 10 minutes is moved to 50 and 15 when it is read. If either value was already changed, both stay as saved. History, the wrong-word book and imported lists are left as they are.
+A round is at most 40 words. One selected list uses every word in that list, and is capped at 40 if the list is longer; words already in the wrong-word book are kept first. Two or more lists make one round of 40: wrong-book words come first, then the remaining places are spread across the selected lists, and the same word is not repeated. If the selection has fewer than 40 unique words, the round uses all of them. The start button shows that count. The time limit and pass mark stay in settings, defaulting to 15 minutes and 95%, and are stored in `localStorage`. A time limit of 0 means the round is untimed. A round passes when `correct × 100 ≥ threshold × number of questions`. At 40 questions and 95%, 38 correct passes and 37 correct is 92.5%, a fail. At 33 questions, 32 correct passes and 31 fails. A saved setting that is still the old pair of 25 words and 10 minutes has its timer moved to 15 minutes when it is read; round length is no longer stored. If either the old word count or the old timer was already changed, the timer stays as saved. History, the wrong-word book and imported lists are left as they are.
 
 The optional study pass shows the word, IPA, meaning, and audio before the clock starts. When time runs out, unanswered questions count as wrong.
 
@@ -116,9 +118,11 @@ The tasks ask for different kinds of retrieval: English-to-Chinese choices, Chin
 
 Typed checking ignores case and surrounding spaces, and accepts regular British/American pairs (`-ise`/`-ize`, `-our`/`-or`, and pairs such as centre/center). A leading a/an/the/to may be omitted. Dictation accepts only the current headword. Chinese-to-English also accepts another headword when the Chinese gloss is identical, as with subsidise and subsidy, both glossed 补贴.
 
-A miss enters the wrong-word list with two correct answers still required. Each later correct answer reduces that count by one. Another miss sets it back to two. The miss that put the word on the list is not one of the two. Ordinary rounds take wrong-list words from the selected lists first, fill the rest at random, and shuffle. The button on the wrong-word page practices every remaining wrong word, not only the lists selected on the home screen.
+A miss enters the wrong-word list with two correct answers still required. Each later correct answer reduces that count by one. Another miss sets it back to two. The miss that put the word on the list is not one of the two. Ordinary rounds take wrong-list words from the selected lists first, then fill toward the 40-word rule and shuffle. The button on the wrong-word page ignores the home-screen selection and still stops at 40 words.
 
-The result card shows the date, lists, mode, percent, time, threshold, pass or fail, and each missed word with IPA and Chinese. It is laid out for a phone screenshot. The name on the card defaults to Jade and can be changed.
+The result card shows the date and time, lists, mode, whether the round was a normal round or 巩固本轮错词, word count, correct count, percent, time, threshold, pass or fail, and each missed word with IPA and Chinese. It is laid out for a phone screenshot. The name on the card defaults to Jade and can be changed.
+
+The practice log opens with total rounds, pass rate, consecutive days and the number of days practiced. Each record carries the same fields and the words missed in that round. Opening a record shows that round's result card. Older records that lack a new field stay in the list and show the fields they have.
 
 ## Data
 

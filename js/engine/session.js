@@ -65,6 +65,73 @@ export function questionType(mode, rng = Math.random) {
   return mode;
 }
 
+export const ROUND_CAP = 40;
+
+function wordKey(word) {
+  return practiceHead(word).toLowerCase();
+}
+
+function preferWrong(words, wrongBook) {
+  const byKey = new Map();
+  for (const word of words) {
+    const key = wordKey(word);
+    if (!key) continue;
+    const existing = byKey.get(key);
+    if (!existing || (wrongBook[word.id] && !wrongBook[existing.id])) byKey.set(key, word);
+  }
+  return [...byKey.values()];
+}
+
+export function selectRoundWords({ groups, wrongBook = {}, cap = ROUND_CAP, rng = Math.random } = {}) {
+  const lists = (groups || []).map((group) => (group || []).filter(Boolean)).filter((group) => group.length);
+  if (!lists.length) return [];
+  if (lists.length === 1) {
+    const unique = preferWrong(lists[0], wrongBook);
+    const due = shuffle(unique.filter((word) => wrongBook[word.id]), rng);
+    const rest = shuffle(unique.filter((word) => !wrongBook[word.id]), rng);
+    return shuffle(due.concat(rest).slice(0, cap), rng);
+  }
+  const unique = preferWrong(lists.flat(), wrongBook);
+  const due = shuffle(unique.filter((word) => wrongBook[word.id]), rng);
+  const restByList = new Map();
+  for (const word of unique) {
+    if (wrongBook[word.id]) continue;
+    const bucket = restByList.get(word.listId) || [];
+    bucket.push(word);
+    restByList.set(word.listId, bucket);
+  }
+  for (const [id, bucket] of restByList) restByList.set(id, shuffle(bucket, rng));
+  const picked = [];
+  const seen = new Set();
+  for (const word of due) {
+    if (picked.length >= cap) break;
+    const key = wordKey(word);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push(word);
+  }
+  const ids = [...restByList.keys()];
+  let progressed = true;
+  while (picked.length < cap && progressed) {
+    progressed = false;
+    for (const id of ids) {
+      const bucket = restByList.get(id);
+      if (!bucket) continue;
+      while (bucket.length) {
+        const word = bucket.shift();
+        const key = wordKey(word);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        picked.push(word);
+        progressed = true;
+        break;
+      }
+      if (picked.length >= cap) break;
+    }
+  }
+  return shuffle(picked, rng);
+}
+
 export function buildRound({ words, bank, wrongBook, size, mode, rng = Math.random }) {
   const pool = mode === "wrong" ? words.filter((word) => wrongBook[word.id]) : words.slice();
   const due = shuffle(pool.filter((word) => wrongBook[word.id]), rng);

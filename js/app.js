@@ -1,9 +1,9 @@
 import { speakWord } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
-import { applyAnswer, buildRound, makeQuestion, questionType, requeue, shuffle } from "./engine/session.js";
+import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
 import { assembleAnswer, blankedExample, letterDiff, practiceHead, presentSlots, slotText } from "./engine/spell.js";
-import { applyImport, clampSettings, exportPayload, loadState, pushHistory, saveState } from "./engine/store.js";
+import { applyImport, clampSettings, exportPayload, loadState, practiceSummary, pushHistory, saveState } from "./engine/store.js";
 
 const MODES = [
   ["en-zh", "英译中", "看英文，选中文"],
@@ -30,6 +30,7 @@ let importPreview = null;
 let importDraft = "";
 let playStatus = "";
 let timerId = 0;
+let reviewResult = null;
 
 const THEME_KEY = "librelex.theme";
 const app = document.querySelector("#app");
@@ -93,6 +94,26 @@ function selectedWords() {
   return allWords().filter((word) => ids.has(word.listId));
 }
 
+function selectedGroups() {
+  return activeListIds().map((id) => allWords().filter((word) => word.listId === id));
+}
+
+function wordsForRound(mode, options = {}) {
+  if (options.allWrong) {
+    return selectRoundWords({
+      groups: [allWords().filter((word) => state.wrongBook[word.id])],
+      wrongBook: state.wrongBook,
+    });
+  }
+  if (mode === "wrong") {
+    const groups = selectedGroups()
+      .map((group) => group.filter((word) => state.wrongBook[word.id]))
+      .filter((group) => group.length);
+    return selectRoundWords({ groups, wrongBook: state.wrongBook });
+  }
+  return selectRoundWords({ groups: selectedGroups(), wrongBook: state.wrongBook });
+}
+
 function findWord(id) {
   return allWords().find((word) => word.id === id) || null;
 }
@@ -138,6 +159,7 @@ function saveRound() {
 }
 
 function go(hash) {
+  if (hash !== "#/history") reviewResult = null;
   if (location.hash === hash) render();
   else location.hash = hash;
 }
@@ -192,9 +214,9 @@ function renderHome() {
       <h2>练习方式</h2>
       <div class="modes">${modes}</div>
       <label class="check"><input type="checkbox" id="study-first" ${state.settings.studyFirst ? "checked" : ""}> <span>先学一遍：看单词、音标、意思，并听发音，然后再开始计时</span></label>
-      <button type="button" class="primary" data-action="start">开始 · ${esc(MODE_LABEL[chosenMode])} · ${Math.min(state.settings.roundSize, count) || 0} 词</button>
+      <button type="button" class="primary" data-action="start">开始 · ${esc(MODE_LABEL[chosenMode])} · ${wordsForRound(chosenMode).length} 词</button>
       ${homeNote ? `<p class="note">${esc(homeNote)}</p>` : ""}
-      <p class="fine" style="margin-top:8px">默认 ${state.settings.roundSize} 词 · ${state.settings.minutes ? `${state.settings.minutes} 分钟` : "不限时"} · 及格线 ${state.settings.threshold}%</p>
+      <p class="fine" style="margin-top:8px">选 1 个词表就练完它（最多 40 个）；选多个词表一共 40 个，先练错词。${state.settings.minutes ? `${state.settings.minutes} 分钟` : "不限时"} · 及格线 ${state.settings.threshold}%。</p>
     </section>
     <nav class="links">
       <button type="button" data-action="go" data-href="#/wrong">错词本 ${wrongCount}</button>
@@ -210,7 +232,7 @@ function renderSettings() {
   return `
     ${backHeader("设置")}
     <section class="panel">
-      <label class="field">每轮词数<input id="set-size" type="number" min="1" max="100" value="${settings.roundSize}"></label>
+      <p class="fine">一轮的词数按所选词表决定：只选一个词表就练完它，最多 40 个；选两个或更多，一共 40 个。错词本里的词优先。</p>
       <label class="field">时间限制（分钟，0 表示不限时）<input id="set-minutes" type="number" min="0" max="180" value="${settings.minutes}"></label>
       <label class="field">及格线（%）<input id="set-threshold" type="number" min="1" max="100" value="${settings.threshold}"></label>
       <label class="field">成绩卡上的名字<input id="set-name" type="text" maxlength="40" value="${esc(settings.displayName)}"></label>
@@ -258,16 +280,49 @@ function renderWrong() {
     </section>`;
 }
 
+function kindLabel(item) {
+  if (!item || item.mode == null) return "未记录";
+  return item.mode === "consolidate" || item.consolidation ? "巩固本轮错词" : "普通练习";
+}
+
+function missedMarkup(item) {
+  if (!Array.isArray(item?.missed)) return `<p class="fine">错词明细未记录</p>`;
+  if (!item.missed.length) return `<p class="fine">这一轮没有错词</p>`;
+  return `<ul class="missed">${item.missed.map((miss) => `<li><strong>${esc(miss.word || "未记录")}</strong> <span class="ipa">${esc(miss.ipa || "")}</span><br>${esc(miss.meaning || "释义未记录")}</li>`).join("")}</ul>`;
+}
+
 function renderHistory() {
-  const items = state.history.map((item) => `
-    <li>
-      <strong>${formatDate(item.date)}</strong>
-      <span class="tag ${item.passed ? "" : "no"}">${item.passed ? "通过" : "未通过"}</span><br>
-      ${esc(item.listsLabel || "")} · ${esc(MODE_LABEL[item.mode] || item.mode)} · ${item.percent}% · ${formatSeconds(item.seconds)}
-    </li>`).join("");
+  if (reviewResult) return renderResult(reviewResult, { fromHistory: true });
+  const summary = practiceSummary(state.history);
+  const items = state.history.map((item, index) => {
+    const id = item.id || String(index);
+    const total = Number.isFinite(Number(item.total)) ? Number(item.total) : null;
+    const correct = Number.isFinite(Number(item.correct)) ? Number(item.correct) : null;
+    const score = correct != null && total != null ? `${correct}/${total}` : "成绩未记录";
+    const percent = item.percent == null || item.percent === "" ? "正确率未记录" : `${item.percent}%`;
+    const passed = item.passed == null ? "未记录" : (item.passed ? "通过" : "未通过");
+    const seconds = Number.isFinite(Number(item.seconds)) ? formatSeconds(Number(item.seconds)) : "用时未记录";
+    return `
+      <li>
+        <button type="button" class="history-open" data-action="open-record" data-id="${esc(id)}">
+          <strong>${item.date ? formatDate(item.date) : "日期未记录"}</strong>
+          <span class="tag ${item.passed ? "" : "no"}">${esc(passed)}</span><br>
+          <span class="fine">${esc(item.listsLabel || "词表未记录")} · ${esc(MODE_LABEL[item.mode] || item.mode || "模式未记录")} · ${esc(kindLabel(item))}</span><br>
+          <span class="fine">${total == null ? "词数未记录" : `${total} 词`} · ${esc(score)} · ${esc(percent)} · ${esc(seconds)}</span>
+          ${missedMarkup(item)}
+        </button>
+      </li>`;
+  }).join("");
+  const rate = summary.rounds ? `${summary.passRate}%` : "—";
   return `
     ${backHeader("练习记录")}
     <section class="panel">
+      <div class="summary">
+        <div><strong>${summary.rounds}</strong><span>总轮数</span></div>
+        <div><strong>${rate}</strong><span>通过率</span></div>
+        <div><strong>${summary.streak}</strong><span>连续天数</span></div>
+        <div><strong>${summary.practiceDays}</strong><span>练习天数</span></div>
+      </div>
       <div class="bar">
         <button type="button" class="secondary" data-action="export">导出备份</button>
         <label class="secondary" style="display:grid;place-items:center">导入备份<input id="backup-file" type="file" accept="application/json,.json" hidden></label>
@@ -472,36 +527,47 @@ function renderQuestion() {
     </section>`;
 }
 
-function renderResult(result) {
-  const missed = result.missed.length
-    ? result.missed.map((item) => `<li><strong>${esc(item.word)}</strong> <span class="ipa">${esc(item.ipa || "")}</span><br>${esc(item.meaning)}</li>`).join("")
-    : `<li>这一轮没有错词。</li>`;
+function renderResult(result, options = {}) {
+  const missed = Array.isArray(result.missed)
+    ? (result.missed.length
+      ? result.missed.map((item) => `<li><strong>${esc(item.word || "未记录")}</strong> <span class="ipa">${esc(item.ipa || "")}</span><br>${esc(item.meaning || "释义未记录")}</li>`).join("")
+      : `<li>这一轮没有错词。</li>`)
+    : `<li>这轮没有留下错词明细。</li>`;
   const limit = result.minutes ? ` / ${result.minutes}:00` : "";
+  const seconds = Number.isFinite(Number(result.seconds)) ? formatSeconds(Number(result.seconds)) : "未记录";
+  const header = options.fromHistory
+    ? `<header class="top"><button type="button" class="text-btn" data-action="close-record">返回记录</button><h1 class="page-title">这一轮</h1><div class="top-actions">${themeButton()}</div></header>`
+    : backHeader("这一轮");
+  const passedText = result.passed == null ? "未记录" : (result.passed ? "通过" : "未通过");
   return `
-    ${backHeader("这一轮")}
+    ${header}
     <article class="panel result-card" id="result-card">
       <header>
         <div>
           <p class="fine">LibreLex</p>
-          <p class="who">${esc(result.displayName)}</p>
-          <p class="fine">${formatDate(result.date)}</p>
+          <p class="who">${esc(result.displayName || "")}</p>
+          <p class="fine">${result.date ? formatDate(result.date) : "日期未记录"}</p>
         </div>
-        <p class="stamp ${result.passed ? "pass" : "fail"}">${result.passed ? "通过" : "未通过"}</p>
+        <p class="stamp ${result.passed ? "pass" : "fail"}">${esc(passedText)}</p>
       </header>
-      <div class="score-row"><p class="score">${esc(String(result.percent))}<span>%</span></p><p class="fine">${result.correct} / ${result.total}</p></div>
+      <div class="score-row"><p class="score">${esc(result.percent == null ? "—" : String(result.percent))}<span>%</span></p><p class="fine">${result.correct == null || result.total == null ? "成绩未记录" : `${result.correct} / ${result.total}`}</p></div>
       <dl class="meta">
-        <div><dt>词表</dt><dd>${esc(result.listsLabel)}</dd></div>
-        <div><dt>模式</dt><dd>${esc(MODE_LABEL[result.mode] || result.mode)}</dd></div>
-        <div><dt>用时</dt><dd>${formatSeconds(result.seconds)}${limit}${result.timedOut ? " · 时间到" : ""}</dd></div>
-        <div><dt>及格线</dt><dd>${result.threshold}%</dd></div>
+        <div><dt>词表</dt><dd>${esc(result.listsLabel || "未记录")}</dd></div>
+        <div><dt>模式</dt><dd>${esc(MODE_LABEL[result.mode] || result.mode || "未记录")}</dd></div>
+        <div><dt>类型</dt><dd>${esc(kindLabel(result))}</dd></div>
+        <div><dt>词数</dt><dd>${result.total == null ? "未记录" : result.total}</dd></div>
+        <div><dt>用时</dt><dd>${seconds}${limit}${result.timedOut ? " · 时间到" : ""}</dd></div>
+        <div><dt>及格线</dt><dd>${result.threshold == null ? "未记录" : `${result.threshold}%`}</dd></div>
       </dl>
       <h2>这次没记住</h2>
       <ul class="missed">${missed}</ul>
     </article>
     <div class="bar">
-      ${result.missed.length ? `<button type="button" class="primary" data-action="consolidate">巩固本轮错词</button>` : ""}
-      <button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
-      <button type="button" class="primary" data-action="again">再来一轮</button>
+      ${Array.isArray(result.missed) && result.missed.length ? `<button type="button" class="primary" data-action="consolidate">巩固本轮错词</button>` : ""}
+      ${options.fromHistory
+        ? `<button type="button" class="secondary" data-action="close-record">返回记录</button>`
+        : `<button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
+      <button type="button" class="primary" data-action="again">再来一轮</button>`}
     </div>`;
 }
 
@@ -553,16 +619,8 @@ async function loadCredits() {
 
 function startRound(mode, options = {}) {
   homeNote = "";
-  const words = options.allWrong
-    ? allWords().filter((word) => state.wrongBook[word.id])
-    : selectedWords();
-  const questions = buildRound({
-    words,
-    bank: allWords(),
-    wrongBook: state.wrongBook,
-    size: state.settings.roundSize,
-    mode,
-  });
+  const words = wordsForRound(mode, options);
+  const questions = words.map((word) => makeQuestion(word, questionType(mode), allWords()));
   if (!questions.length) {
     homeNote = mode === "wrong" ? "错词本是空的，或所选词表里没有错词。" : "所选词表里没有词。";
     go("#/");
@@ -733,6 +791,7 @@ function finish(timedOut) {
     threshold: round.threshold,
     minutes: round.minutes,
     missed: missedWords,
+    consolidation: round.mode === "consolidate",
   };
   state = pushHistory(state, result);
   saveState(state);
@@ -763,12 +822,11 @@ function ensureTimer() {
 }
 
 function readSettingsFromForm() {
-  const size = document.getElementById("set-size");
-  if (!size) return;
+  const minutes = document.getElementById("set-minutes");
+  if (!minutes) return;
   state.settings = clampSettings({
     ...state.settings,
-    roundSize: size.value,
-    minutes: document.getElementById("set-minutes").value,
+    minutes: minutes.value,
     threshold: document.getElementById("set-threshold").value,
     displayName: document.getElementById("set-name").value,
   });
@@ -822,8 +880,16 @@ app.addEventListener("click", (event) => {
     gradeCurrent(currentSpelling());
   } else if (action === "key") {
     pushLetter(target.dataset.key);
+  } else if (action === "open-record") {
+    const id = target.dataset.id;
+    reviewResult = state.history.find((item, index) => (item.id || String(index)) === id) || null;
+    render();
+  } else if (action === "close-record") {
+    reviewResult = null;
+    render();
   } else if (action === "consolidate") {
-    startConsolidation((round.result?.missed || []).map((item) => item.id));
+    const missed = (reviewResult || round?.result)?.missed || [];
+    startConsolidation(missed.map((item) => item.id));
   } else if (action === "next") {
     if (round.index + 1 >= round.questions.length) finish(false);
     else {
@@ -891,7 +957,7 @@ app.addEventListener("change", (event) => {
         window.alert("这个文件不是本应用的备份。");
       }
     });
-  } else if (event.target.id === "set-size" || event.target.id === "set-minutes" || event.target.id === "set-threshold" || event.target.id === "set-name") {
+  } else if (event.target.id === "set-minutes" || event.target.id === "set-threshold" || event.target.id === "set-name") {
     readSettingsFromForm();
   }
 });

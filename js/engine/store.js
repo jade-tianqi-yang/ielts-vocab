@@ -1,7 +1,6 @@
 const KEY = "vocabtrainer.v1";
 
 export const DEFAULT_SETTINGS = {
-  roundSize: 50,
   minutes: 15,
   threshold: 95,
   defaultsVersion: 2,
@@ -17,10 +16,7 @@ export function migrateSettings(raw) {
   if (version < 2) {
     const size = settings.roundSize == null ? 25 : Number(settings.roundSize);
     const minutes = settings.minutes == null ? 10 : Number(settings.minutes);
-    if (size === 25 && minutes === 10) {
-      settings.roundSize = 50;
-      settings.minutes = 15;
-    }
+    if (size === 25 && minutes === 10) settings.minutes = 15;
     settings.defaultsVersion = 2;
   }
   return settings;
@@ -57,7 +53,7 @@ export function saveState(state) {
 
 export function clampSettings(input) {
   const settings = { ...DEFAULT_SETTINGS, ...input };
-  settings.roundSize = clampInt(settings.roundSize, 1, 100, 50);
+  delete settings.roundSize;
   settings.minutes = clampInt(settings.minutes, 0, 180, 15);
   settings.defaultsVersion = Number(settings.defaultsVersion) || 2;
   settings.threshold = clampInt(settings.threshold, 1, 100, 95);
@@ -103,4 +99,27 @@ export function applyImport(payload) {
 export function pushHistory(state, entry) {
   const history = [entry, ...state.history].slice(0, 200);
   return { ...state, history };
+}
+
+export function dayKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+export function practiceSummary(history, now = new Date()) {
+  const list = Array.isArray(history) ? history.filter((item) => item && typeof item === "object") : [];
+  const rounds = list.length;
+  const passedCount = list.filter((item) => item.passed).length;
+  const passRate = rounds ? Math.round((passedCount * 1000) / rounds) / 10 : 0;
+  const days = new Set(list.map((item) => dayKey(item.date)).filter(Boolean));
+  const cursor = new Date(now);
+  cursor.setHours(12, 0, 0, 0);
+  if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (days.has(dayKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return { rounds, passRate, practiceDays: days.size, streak };
 }

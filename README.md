@@ -7,15 +7,15 @@ LibreLex is Jade's IELTS vocabulary trainer, and a static web app anyone can use
 ## 做什么 · What it does
 
 - 选择一个、多个或全部词表，也可以导入自己的 CSV。
-- 五种练习：英译中、中译英、听音写词、听音选义、混合。另有错词回炉。
-- 默认一轮 50 个词、15 分钟、答对至少 95% 才算通过（50 题里要 48 题，47 题是 94%，不算通过）。这三项都可以在设置里改，并保存在本机。以前保存的 25 词 / 10 分钟会在下次打开时改成 50 / 15，练习记录和错词本都还在。
+- 六种练习：英译中、中选英、中译英、听音写词、听音选义、混合。另有错词回炉。
+- 一轮最多 40 个词。只选一个词表就练完它；选多个词表一共 40 个，错词优先，同一个词不重复。开始按钮写着这一轮的词数。默认 15 分钟，答对至少 95% 才算通过（40 题里要 38 题；37 题是 92.5%，不算通过）。时间和及格线可以在设置里改。以前保存的 25 词 / 10 分钟会在下次打开时把时间改成 15 分钟，练习记录和错词本都还在。
 - 可以先学一遍：看单词、音标、中文，并听发音，计时从练习开始才走。
 - 打字不区分大小写，忽略首尾空格。明显的英式 / 美式拼写都算对，例如 prioritise / prioritize、subsidise / subsidize、in favour of / in favor of。
 - 答错的词进入错词本。之后要再答对两次才会移出；中途再错，重新数两次。
-- 练习记录可以导出、导入 JSON 备份。
-- 一轮结束有一张适合手机截图的成绩卡：日期、词表、模式、正确率、用时、通过与否，以及错词的音标和意思。
+- 练习记录可以导出、导入 JSON 备份。页首有总轮数、通过率和练习天数。点开一条记录会看到那一轮的成绩卡。
+- 一轮结束有一张适合手机截图的成绩卡：日期和时间、词表、模式、普通或巩固、词数、正确率、用时、通过与否，以及错词的音标和意思。
 
-Choose one list, several, or all of them, or import a CSV. Practice is English-to-Chinese, Chinese-to-English, dictation, listen-and-choose-meaning, or a mix of those four. A wrong-word round uses only the words that still need review. Defaults are 25 words, 10 minutes, and 95% to pass; all three are editable. An optional study pass shows the word, IPA, meaning, and audio before the timer starts. Typed answers are case-insensitive, trimmed, and accept obvious British/American spelling pairs. A missed word stays in the wrong-word list until it has been answered correctly twice later; another miss starts that count over. History can be exported and imported as JSON. The result card is meant to be screenshotted on a phone.
+Choose one list, several, or all of them, or import a CSV. Practice is English-to-Chinese, Chinese-to-English choices, typed Chinese-to-English, dictation, listen-and-choose-meaning, or a mix of those five. A wrong-word round uses only the words that still need review. A round is at most 40 words: one list uses all of its words, and two or more lists share 40, with wrong-book words first and no duplicate headword. The start button shows the count. The timer defaults to 15 minutes and the pass mark is 95% (38 of 40; 37 of 40 is 92.5% and fails). Time and the pass mark are editable. An optional study pass shows the word, IPA, meaning, and audio before the timer starts. Typed answers are case-insensitive, trimmed, and accept obvious British/American spelling pairs. A missed word stays in the wrong-word list until it has been answered correctly twice later; another miss starts that count over. History can be exported and imported as JSON, and opening a record shows that round's card. The result card is meant to be screenshotted on a phone.
 
 界面文字是简体中文，词条内容是英文。
 
