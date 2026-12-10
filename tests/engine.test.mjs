@@ -3,7 +3,7 @@ import test from "node:test";
 import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
 import { applyAnswer, buildRound, requeue, selectRoundWords } from "../js/engine/session.js";
-import { assembleAnswer, blankSlots, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
+import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
 import { migrateSettings, practiceSummary } from "../js/engine/store.js";
 
 function word(text, extra = {}) {
@@ -41,6 +41,12 @@ test("the pass mark is at least the threshold", () => {
   assert.equal(passed(31, 33, 95), false);
   assert.equal(formatPercent(37, 40), "92.5");
   assert.equal(formatPercent(32, 33), "97");
+});
+
+test("a spelling hint skips a missing part of speech and example", () => {
+  assert.deepEqual(hintKinds({ word: "genre" }), ["letters"]);
+  assert.deepEqual(hintKinds({ word: "genre", pos: "", example: "" }), ["letters"]);
+  assert.deepEqual(hintKinds({ word: "grant", pos: "n." }), ["pos", "letters"]);
 });
 
 test("spelling slots keep spaces, articles, hyphens and drop parentheses", () => {

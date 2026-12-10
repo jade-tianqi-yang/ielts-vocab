@@ -382,7 +382,7 @@ function renderStudy() {
     <section class="panel">
       <p class="fine">${round.studyIndex + 1} / ${total}</p>
       <div class="progress-line"><span style="width:${((round.studyIndex + 1) / total) * 100}%"></span></div>
-      <p class="prompt-word">${esc(word.word)}</p>
+      ${promptHtml(word.word)}
       <p class="ipa">${esc(word.ipa || "")}</p>
       <p class="meaning">${esc(word.meaning)}</p>
       ${word.example ? `<p class="example">${esc(word.example)}</p>` : ""}
@@ -439,12 +439,18 @@ function compareHtml(question, word) {
   return `<div class="compare"><p><span>你的答案</span> ${yoursHtml || "（空）"}</p><p><span>正确答案</span> ${esc(right)}</p></div>`;
 }
 
+function promptHtml(text, extra = "") {
+  const longest = String(text || "").split(/\s+/).reduce((max, part) => Math.max(max, part.length), 1);
+  const cls = extra ? `prompt-word ${extra}` : "prompt-word";
+  return `<p class="${cls}" style="--len:${longest}">${esc(text)}</p>`;
+}
+
 function fxHtml(ok) {
   if (ok) {
-    const dots = Array.from({ length: 14 }, (_, index) => {
-      const angle = (index / 14) * Math.PI * 2;
+    const dots = Array.from({ length: 12 }, (_, index) => {
+      const angle = (index / 12) * Math.PI * 2;
       const color = ["var(--cyan)", "var(--lavender)", "var(--rose)", "var(--mint)", "var(--gold)"][index % 5];
-      return `<i style="--x:${Math.cos(angle) * 110}px;--y:${Math.sin(angle) * 80}px;background:${color}"></i>`;
+      return `<i style="--x:${Math.cos(angle) * 22}px;--y:${Math.sin(angle) * 16}px;background:${color}"></i>`;
     }).join("");
     return `<div class="fx ok"><span class="burst">${dots}</span><span class="mark">✓</span></div>`;
   }
@@ -469,9 +475,9 @@ function renderQuestion() {
     ? ((round.mastered || 0) / round.goal) * 100
     : ((round.index + 1) / total) * 100;
   let body = "";
-  if (listen && round.phase === "ask" && question.type !== "dictation") body += `<p class="prompt-word listen">听一听</p>`;
+  if (listen && round.phase === "ask" && question.type !== "dictation") body += promptHtml("听一听", "listen");
   if (showWord && !(listen && round.phase === "ask" && !spelling)) {
-    body += `<p class="prompt-word">${esc(practiceHead(word))}</p>`;
+    body += promptHtml(practiceHead(word));
     if (question.type === "en-zh" || round.phase === "feedback") body += `<p class="ipa">${esc(word.ipa || "")}</p>`;
   }
   if (showMeaning) body += `<p class="meaning">${esc(word.meaning)}</p>`;

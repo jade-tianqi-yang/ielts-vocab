@@ -56,13 +56,15 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 同一课里重复的词只留一条。不同课里出现的同一个词都保留，所以 Class 27 可以单独练。应用只读 `data/words.json`，不解析笔记。
 
+Class 1–11 来自课堂笔记附录「单词抽背 · Vocab Quiz」，按文档分成五组，放在 Class 12 前面：Class 1–3（30）、Class 5（31，文档里没有 Class 4）、Class 6–8（32）、Class 9–10（32）、Class 11（28）。中文按文档保留。这些条目没有词性和例句。音标是按现有词库的写法整理的英式音标；词组由单词拼出来。
+
 ## 发音怎么来的
 
 构建脚本 `scripts/build_audio.py` 做两件事，运行时都不再访问网络。
 
 单词（不含空格）先问 Free Dictionary API。只采用 URL 里带 `-uk`、且许可证允许改编的录音。字节从 API 指向的 Wikimedia Commons 原文件下载，因为 API 的媒体镜像在构建环境里返回的不是音频。短语和没有合格英音的词用 Piper `en_GB-cori-medium`。这个声音的音素设置是 `en-gb-x-rp`，训练数据是 CC BY 4.0 的 Hi-Fi TTS（Cori Samuel 的录音），并且是从同一批录音微调的，没有用限制商业使用的语料做底模。每一条词都另有一份 Piper 文件，设置里的「只用合成音」播放的就是它。
 
-所有文件都去掉首尾静音，并用 ffmpeg `loudnorm`（I=-16, TP=-1.5, LRA=11）对齐响度，输出为单声道 MP3。这一版的构建结果是 13 条真人录音、412 条 Piper。`scripts/check_audio.py` 检查每条词的主文件和合成文件都存在、时长不短于 0.2 秒，并且 credits 里有对应的一行。
+所有文件都去掉首尾静音，并用 ffmpeg `loudnorm`（I=-16, TP=-1.5, LRA=11）对齐响度，输出为单声道 MP3。这一版的构建结果是 21 条真人录音、557 条 Piper。`scripts/check_audio.py` 检查每条词的主文件和合成文件都存在、时长不短于 0.2 秒，并且 credits 里有对应的一行。
 
 导入的词没有打包音频。播放时先向 Free Dictionary API 要 `-uk` 录音，没有再用浏览器的 Web Speech API，语言设为 `en-GB`，并优先选择设备上的 en-GB 声音。设备没有这个声音时，实际发音取决于手机。「只用合成音」对导入词的意思是跳过词典、直接用设备语音。这和内置词的 Piper 文件不是同一个声音。
 
@@ -76,13 +78,13 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 ## 局限和以后可以做的
 
-- Class 1–11 还在笔记里，格式不统一，这一版没有收。
+- Class 1–11 只有抽背词表，没有词性和例句。课堂笔记里更早的散页没有另收。
 - 错词只要求之后答对两次，没有按天安排的间隔重复。
 - 练习记录有总轮数、通过率和练习天数，还没有按次画出的正确率曲线。
 - 导入词的语音取决于设备和网络，不能保证和内置的 Piper 英音一致。
 - 词性在 Class 16 之后大多空着，因为原表没有这一列。
 
-下一步可以是：把 Class 1–11 收成同样的词库，给错词加上按时间的复习安排，以及用已有的练习记录画简单的正确率图。
+下一步可以是：给错词加上按时间的复习安排，以及用已有的练习记录画简单的正确率图。
 
 ---
 
@@ -130,11 +132,13 @@ The practice log opens with total rounds, pass rate, consecutive days and the nu
 
 Duplicate headwords inside one class are removed. The same headword in two classes is kept, so Class 27 can be practiced on its own.
 
+Classes 1–11 come from the class-notes appendix 单词抽背 · Vocab Quiz and sit in front of Class 12 as five lists: Class 1–3 (30), Class 5 (31; the document has no Class 4), Class 6–8 (32), Class 9–10 (32), and Class 11 (28). Chinese follows the document. Those entries have no part of speech and no example. Each has one simplified British IPA; phrases are composed from their words.
+
 ## Audio
 
 `scripts/build_audio.py` runs at build time. Single words are looked up in the Free Dictionary API. A recording is kept only when its URL contains `-uk` and the license allows adaptation. The bytes are downloaded from the Wikimedia Commons original cited by the API, because the API's own media host did not return audio in this build environment. Phrases, and words without a qualifying UK file, are synthesized with Piper `en_GB-cori-medium` (`en-gb-x-rp`). That voice is fine-tuned from CC BY 4.0 Hi-Fi TTS recordings of Cori Samuel, not from a non-commercial base corpus. A Piper file also exists for entries that have a human recording, so the "synthesized voice only" setting is one speaker for the whole built-in bank.
 
-ffmpeg trims leading and trailing silence and applies `loudnorm` at I=-16, TP=-1.5, LRA=11. Output is mono 48 kbps MP3. This build has 13 human recordings and 412 Piper files. `scripts/check_audio.py` requires a file for every entry, a duration of at least 0.2 seconds, and a credits row.
+ffmpeg trims leading and trailing silence and applies `loudnorm` at I=-16, TP=-1.5, LRA=11. Output is mono 48 kbps MP3. This build has 21 human recordings and 557 Piper files. `scripts/check_audio.py` requires a file for every entry, a duration of at least 0.2 seconds, and a credits row.
 
 Imported words have no bundled file. Playback tries the Free Dictionary API for a `-uk` recording, then the browser Web Speech API with `lang` `en-GB`. The synthesized-only setting skips the API and uses the device voice. That device voice is not the Piper voice used for the built-in bank.
 
@@ -148,6 +152,6 @@ The application code is MIT. Files under `audio/` are not. Human recordings foll
 
 ## Limits and what comes next
 
-Classes 1–11 are in the notes but not in this bank, because they are not in the same table format. Wrong words need two later correct answers, not a calendar-based schedule. History is a list, not a chart. Imported audio depends on the network and the phone. Part of speech is empty for most entries from Class 16 onward because those tables did not have the column.
+The Class 1–11 quiz lists have no part of speech and no example. The earlier uneven lesson notes are still not a separate bank. Wrong words need two later correct answers, not a calendar-based schedule. History has a summary, not a chart. Imported audio depends on the network and the phone. Part of speech is empty for most entries from Class 16 onward because those tables did not have the column.
 
-A later version can add Classes 1–11, schedule wrong words over time, and chart the history that is already stored.
+A later version can schedule wrong words over time and chart the history that is already stored.

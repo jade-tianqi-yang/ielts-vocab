@@ -67,6 +67,7 @@ a { color: var(--ink); }
   width: min(1120px, 100%);
   margin: 0 auto;
   padding: 16px 14px 48px;
+  container-type: inline-size;
 }
 @media (min-width: 800px) {
   .shell { padding: 32px 36px 72px; }
@@ -130,6 +131,8 @@ h2::after, .brand h1::after {
   justify-content: space-between;
   gap: 16px;
   text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: none;
   border: 0;
   border-bottom: 1px solid var(--hair);
@@ -192,11 +195,14 @@ h2::after, .brand h1::after {
 .links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
 
 .prompt-word {
-  font-size: clamp(3.6rem, 10.5vw, 6.3rem);
+  font-size: clamp(1.7rem, 8vw, 6.3rem);
+  font-size: clamp(1.35rem, calc(100cqi / (var(--len, 8) * 0.68)), 6.3rem);
   font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1.02;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
   margin: 18px 0 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .prompt-word.listen { font-size: clamp(2.4rem, 7vw, 3.6rem); }
 .ipa { color: var(--muted); font-family: Georgia, "Iowan Old Style", serif; font-size: 1rem; }
@@ -347,32 +353,34 @@ textarea.answer { min-height: 140px; resize: vertical; }
 }
 .key.wide { grid-column: span 2; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0 18px; font-size: 1.2rem; }
-.compare p { margin: 0; }
+.compare p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .compare span { display: block; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.08em; margin-bottom: 4px; }
 .compare i { font-style: normal; }
 .compare i.bad, .compare i.extra { color: var(--fail); text-decoration: underline; }
 .compare i.missing { color: var(--fail); }
 .fx {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  min-height: 2.6rem;
   pointer-events: none;
-  z-index: 30;
-  display: grid;
-  place-items: center;
+  z-index: 1;
 }
-.fx .burst { position: absolute; left: 50%; top: 38%; width: 0; height: 0; }
+.fx .burst { position: absolute; left: 1rem; top: 50%; width: 0; height: 0; }
 .fx .burst i {
   position: absolute;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   animation: burst 0.9s ease-out forwards;
 }
-.fx .mark { font-size: 4rem; line-height: 1; }
+.fx .mark { font-size: 2rem; line-height: 1; position: relative; }
 .fx.ok .mark { color: var(--mint); }
-.fx.no { text-align: center; color: var(--ink); }
+.fx.no { color: var(--ink); }
 .fx.no .mark { color: var(--rose); }
-.fx.no p { margin-top: 8px; font-size: 1.35rem; }
+.fx.no p { margin: 0; font-size: 1.15rem; }
 @keyframes burst {
   to { transform: translate(var(--x), var(--y)) scale(0.3); opacity: 0; }
 }

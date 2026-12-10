@@ -23,9 +23,9 @@ Labels are Simplified Chinese. The words, IPA, and examples are English.
 
 ## 内置词库 · Built-in word bank
 
-`data/words.json` 共 **425** 条。课堂表格里写成一对的词（例如 subsidise / subsidy、just under / just over）拆成两条，这样每条都有自己的发音和中译英答案。Class 22 的表格之外，笔记里另有三个尚未收录的红色短语，补在该课末尾。Class 27 是从 Class 18–26 抽出来的 30 个复习词，中文和英式音标沿用它们第一次出现的那一课。
+`data/words.json` 共 **578** 条。Class 1–11 的 153 条来自课堂笔记附录「单词抽背」，分成 Class 1–3（30）、Class 5（31）、Class 6–8（32）、Class 9–10（32）、Class 11（28），排在 Class 12 前面。文档里没有 Class 4。Class 12–27 仍是原来的 425 条。课堂表格里写成一对的词（例如 subsidise / subsidy、just under / just over）拆成两条，这样每条都有自己的发音和中译英答案。Class 22 的表格之外，笔记里另有三个尚未收录的红色短语，补在该课末尾。Class 27 是从 Class 18–26 抽出来的 30 个复习词，中文和英式音标沿用它们第一次出现的那一课。
 
-There are **425** entries. Pair rows in the notes were split so each headword has its own audio. Three Class 22 phrases that were not already in that class's table were added. Class 27 is a 30-word review drawn from Classes 18–26; its Chinese gloss and British IPA come from the earlier class.
+There are **578** entries. The 153 Class 1–11 entries come from the 单词抽背 appendix and are listed before Class 12: Class 1–3 (30), Class 5 (31), Class 6–8 (32), Class 9–10 (32), and Class 11 (28). The document has no Class 4. Classes 12–27 are the original 425 entries. Pair rows in the notes were split so each headword has its own audio. Three Class 22 phrases that were not already in that class's table were added. Class 27 is a 30-word review drawn from Classes 18–26; its Chinese gloss and British IPA come from the earlier class.
 
 | Class | Entries | What the notes call it |
 | ---: | ---: | --- |
@@ -52,9 +52,9 @@ Class 12 的 33 条来自原表 30 行，其中 3 行是成对的词。Class 22 
 
 Part of speech is stored only when the notes gave it.
 
-### Class 1–11 为什么不在这一版
+### Class 1–11
 
-完整笔记 `data/sources/class-notes.md` 里有 Lesson / Class 1–11，但形式和 Class 12 之后的「必背词汇 / 新词预习」表格不一样，所以这一版没有收进去：
+这 153 条用的是附录「单词抽背 · Vocab Quiz」里已经归好组的词，不是把下面这些散页再收一遍。中文按文档保留，没有另写例句。完整笔记里较早的课仍然是这些形式：
 
 - Lesson 1：课上随手列的电影类型、五项运动和歌手名字，没有释义表。
 - Lesson 2–3：口语方法笔记，没有单独的词表。
@@ -67,7 +67,7 @@ Part of speech is stored only when the notes gave it.
 - Class 10：范文词汇 14 条，从 mandatory 到 employability。
 - Lesson 11：标题写明的 30 个词，从 convenience 到 ultimately，带中文和例句。Class 12 还把其中 8 个（flexibility, drawback, trade-off, autonomy, procrastination, cultivate, foster，以及 Class 8 的 congestion）标成复习词，它们不属于 Class 12 那 30 个新词。
 
-The full notes do contain Lessons 1–11, in uneven formats rather than the numbered tables used from Class 12. They are listed above and left out of this version.
+The 153 entries are the grouped 单词抽背 list, not a second copy of the uneven lesson pages above. Chinese follows that list, and no example sentences were added.
 
 ### 拿不准的音标和释义
 
@@ -96,7 +96,7 @@ Human recordings were chosen from Free Dictionary API `-uk` files whose license 
 
 所有文件都用 ffmpeg 去掉首尾静音，并用 `loudnorm=I=-16:TP=-1.5:LRA=11` 对齐响度，再压成单声道 22050 Hz、48 kbps MP3。
 
-`python3 scripts/check_audio.py` 检查每条都能播放。这一版是 **13** 条真人录音、**412** 条 Piper，合计 425，覆盖率 100%。13 条真人录音里，8 条是 CC BY-SA 4.0，4 条是 CC BY 3.0，1 条是公有领域（illustrate）。作者和来源页都在 credits 里。
+`python3 scripts/check_audio.py` 检查每条都能播放。这一版是 **21** 条真人录音、**557** 条 Piper，合计 578，覆盖率 100%。Class 1–11 里有 8 条用了带 `-uk`、且允许改编的真人录音（genre、thrilling、accommodation、controversy、constrict、integral、compromise、accessible），其余 145 条用 Piper。house 的词条是动词「容纳；安置」，词典里的 `-uk` 文件是名词，所以这一条用 Piper。作者和来源页都在 credits 里。
 
 Imported words are different. They are not in the repo. At practice time the app tries the Free Dictionary API for a UK file and otherwise uses the phone's Web Speech voice with `en-GB` when the device has one. That lookup sends the word to dictionaryapi.dev. The bundled bank never does this.
 
