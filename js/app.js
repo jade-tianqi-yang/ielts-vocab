@@ -1,19 +1,24 @@
 import { speakWord } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
-import { applyAnswer, buildRound } from "./engine/session.js";
+import { applyAnswer, buildRound, makeQuestion, questionType, requeue, shuffle } from "./engine/session.js";
+import { assembleAnswer, blankedExample, letterDiff, practiceHead, presentSlots, slotText } from "./engine/spell.js";
 import { applyImport, clampSettings, exportPayload, loadState, pushHistory, saveState } from "./engine/store.js";
 
 const MODES = [
   ["en-zh", "英译中", "看英文，选中文"],
-  ["zh-en", "中译英", "看中文，打英文"],
-  ["dictation", "听音写词", "听发音，打出来"],
+  ["zh-en-choice", "中选英", "看中文，选英文"],
+  ["zh-en", "中译英", "看中文，拼写"],
+  ["dictation", "听音写词", "听发音，拼写"],
   ["listen-meaning", "听音选义", "听发音，选中文"],
-  ["mixed", "混合", "四种题穿插"],
+  ["mixed", "混合", "五种题穿插"],
   ["wrong", "错词回炉", "只练错词本"],
 ];
 
 const MODE_LABEL = Object.fromEntries(MODES.map(([id, label]) => [id, label]));
+MODE_LABEL.consolidate = "巩固错词";
+const CHOICE_TYPES = new Set(["en-zh", "zh-en-choice", "listen-meaning"]);
+const SPELL_TYPES = new Set(["zh-en", "dictation"]);
 
 let state = loadState();
 let bank = { lists: [], words: [] };
@@ -334,59 +339,136 @@ function renderStudy() {
     </section>`;
 }
 
+function renderSlots(word, question) {
+  const slots = presentSlots(word, question.hint);
+  const typed = round.letters || "";
+  let index = 0;
+  return `<div class="slots">${slots.map((slot) => {
+    if (slot.kind === "gap") return `<span class="slot-gap"></span>`;
+    if (slot.kind === "mark") return `<span class="slot-mark">${esc(slot.char)}</span>`;
+    if (slot.kind === "fixed") return `<span class="slot fixed">${esc(slot.char)}</span>`;
+    const char = typed[index] || "";
+    index += 1;
+    return `<span class="slot${char ? " filled" : ""}">${esc(char)}</span>`;
+  }).join("")}</div>`;
+}
+
+function hintLine(word, hint) {
+  if (!hint) return "";
+  if (hint.kind === "pos" && word.pos) return `<p class="hint">词性 ${esc(word.pos)}</p>`;
+  if (hint.kind === "example") {
+    const text = blankedExample(word);
+    if (text) return `<p class="hint">${esc(text)}</p>`;
+  }
+  if (hint.kind === "letters") return `<p class="hint">前两个字母已经写出</p>`;
+  return "";
+}
+
+function keysHtml() {
+  const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+  return `<div class="keys">${letters.map((letter) => `<button type="button" class="key" data-action="key" data-key="${letter}">${letter}</button>`).join("")}<button type="button" class="key wide" data-action="key" data-key="back">删除</button></div>`;
+}
+
+function correctChoice(question, word) {
+  return question.type === "zh-en-choice" ? practiceHead(word) : word.meaning;
+}
+
+function compareHtml(question, word) {
+  if (round.lastCorrect) return "";
+  const typed = SPELL_TYPES.has(question.type);
+  const right = typed ? slotText(presentSlots(word, null)) : correctChoice(question, word);
+  const yours = round.lastAnswer || "";
+  const yoursHtml = typed
+    ? letterDiff(right, yours).map((mark) => `<i class="${mark.status}">${esc(mark.char || "□")}</i>`).join("")
+    : esc(yours || "（空）");
+  return `<div class="compare"><p><span>你的答案</span> ${yoursHtml || "（空）"}</p><p><span>正确答案</span> ${esc(right)}</p></div>`;
+}
+
+function fxHtml(ok) {
+  if (ok) {
+    const dots = Array.from({ length: 14 }, (_, index) => {
+      const angle = (index / 14) * Math.PI * 2;
+      const color = ["var(--cyan)", "var(--lavender)", "var(--rose)", "var(--mint)", "var(--gold)"][index % 5];
+      return `<i style="--x:${Math.cos(angle) * 110}px;--y:${Math.sin(angle) * 80}px;background:${color}"></i>`;
+    }).join("");
+    return `<div class="fx ok"><span class="burst">${dots}</span><span class="mark">✓</span></div>`;
+  }
+  return `<div class="fx no"><span class="mark">♡</span><p>没关系，再来一次</p></div>`;
+}
+
 function renderQuestion() {
   const question = round.questions[round.index];
   const word = findWord(question.wordId);
   const total = round.questions.length;
   const listen = question.type === "dictation" || question.type === "listen-meaning";
-  const typeLabel = MODE_LABEL[question.type];
-  const roundLabel = MODE_LABEL[round.mode];
+  const spelling = SPELL_TYPES.has(question.type);
+  const typeLabel = MODE_LABEL[question.type] || question.type;
+  const roundLabel = MODE_LABEL[round.mode] || round.mode;
+  const showMeaning = spelling || question.type === "zh-en-choice" || round.phase === "feedback";
   const showWord = question.type === "en-zh" || round.phase === "feedback";
-  const showMeaning = question.type === "zh-en" || round.phase === "feedback";
   const limit = round.minutes ? ` / ${round.minutes}:00` : "";
+  const progressText = round.mode === "consolidate"
+    ? `${round.mastered || 0} / ${round.goal} 已巩固`
+    : `${round.index + 1} / ${total}`;
+  const progressWidth = round.mode === "consolidate"
+    ? ((round.mastered || 0) / round.goal) * 100
+    : ((round.index + 1) / total) * 100;
   let body = "";
-  if (showWord) body += `<p class="prompt-word">${esc(word.word)}</p><p class="ipa">${esc(word.ipa || "")}</p>`;
-  if (listen && round.phase === "ask") body += `<p class="prompt-word">听一听</p>`;
-  if (showMeaning && question.type === "zh-en") body += `<p class="meaning">${esc(word.meaning)}</p>`;
+  if (listen && round.phase === "ask" && question.type !== "dictation") body += `<p class="prompt-word listen">听一听</p>`;
+  if (showWord && !(listen && round.phase === "ask" && !spelling)) {
+    body += `<p class="prompt-word">${esc(practiceHead(word))}</p>`;
+    if (question.type === "en-zh" || round.phase === "feedback") body += `<p class="ipa">${esc(word.ipa || "")}</p>`;
+  }
+  if (showMeaning) body += `<p class="meaning">${esc(word.meaning)}</p>`;
+  if (spelling && round.phase === "ask") {
+    body += hintLine(word, question.hint);
+    body += renderSlots(word, question);
+    body += keysHtml();
+  }
   if (round.phase === "feedback") {
-    body += `<div class="feedback ${round.lastCorrect ? "ok" : "no"}">${round.lastCorrect ? "对了" : "这次不对"}<br><strong>${esc(word.word)}</strong> ${esc(word.ipa || "")}<br>${esc(word.meaning)}</div>`;
+    body += fxHtml(round.lastCorrect);
+    body += `<div class="feedback ${round.lastCorrect ? "ok" : "no"}">${round.lastCorrect ? "对了" : "这次不对"}</div>`;
+    if (!showMeaning) body += `<p class="meaning">${esc(word.meaning)}</p>`;
+    body += compareHtml(question, word);
     body += `<p class="fine">${esc(round.bookNote || "")}</p>`;
   }
   if (question.choices && round.phase === "ask") {
     body += `<div class="choices">${question.choices.map((choice, index) => `<button type="button" class="choice" data-action="choose" data-index="${index}">${esc(choice)}</button>`).join("")}</div>`;
   }
   if (question.choices && round.phase === "feedback") {
+    const right = correctChoice(question, word);
     body += `<div class="choices">${question.choices.map((choice) => {
-      const good = choice === word.meaning;
+      const good = choice === right;
       const bad = !round.lastCorrect && choice === round.lastAnswer;
       return `<div class="choice ${good ? "good" : ""} ${bad ? "bad" : ""}">${esc(choice)}</div>`;
     }).join("")}</div>`;
   }
-  if ((question.type === "zh-en" || question.type === "dictation") && round.phase === "ask") {
-    body += `<input class="answer" id="answer" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${question.type === "dictation" ? "输入听到的英文" : "输入英文"}">`;
-  }
   const askButtons = [];
-  if (round.phase === "ask" && (listen || question.type === "en-zh")) {
+  if (round.phase === "ask" && (listen || question.type === "en-zh" || question.type === "zh-en-choice")) {
     askButtons.push(`<button type="button" class="secondary" data-action="replay">播放</button>`);
   }
-  if (round.phase === "ask" && (question.type === "zh-en" || question.type === "dictation")) {
+  if (round.phase === "ask" && spelling) {
     askButtons.push(`<button type="button" class="primary" data-action="submit-typed">提交</button>`);
   }
+  const finished = round.index + 1 >= round.questions.length;
   const actions = round.phase === "ask"
     ? askButtons.join("")
-    : `<button type="button" class="primary" data-action="next">${round.index + 1 === total ? "查看成绩" : "下一题"}</button>`;
+    : `<button type="button" class="primary" data-action="next">${finished ? "查看成绩" : "下一题"}</button>`;
+  const clockText = round.mode === "consolidate"
+    ? "巩固"
+    : `${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}`;
   return `
     <header class="top">
       <button type="button" class="text-btn" data-action="abandon">结束</button>
       <div><h1 class="page-title">${esc(typeLabel)}</h1>${round.mode === question.type ? "" : `<div class="fine">${esc(roundLabel)}</div>`}</div>
-      <div class="top-actions"><span class="timer" id="timer">${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}</span>${themeButton()}</div>
+      <div class="top-actions"><span class="timer" id="timer">${clockText}</span>${themeButton()}</div>
     </header>
     <section class="panel">
-      <p class="fine">${round.index + 1} / ${total}</p>
-      <div class="progress-line"><span style="width:${((round.index + 1) / total) * 100}%"></span></div>
+      <p class="fine">${progressText}</p>
+      <div class="progress-line"><span style="width:${progressWidth}%"></span></div>
       ${body}
       <p class="fine" id="play-status">${esc(playStatus)}</p>
-      <div class="bar" style="margin-top:12px">${actions}</div>
+      <div class="bar">${actions}</div>
     </section>`;
 }
 
@@ -417,6 +499,7 @@ function renderResult(result) {
       <ul class="missed">${missed}</ul>
     </article>
     <div class="bar">
+      ${result.missed.length ? `<button type="button" class="primary" data-action="consolidate">巩固本轮错词</button>` : ""}
       <button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
       <button type="button" class="primary" data-action="again">再来一轮</button>
     </div>`;
@@ -431,10 +514,15 @@ function afterRender() {
   if (input) input.focus();
   const route = location.hash;
   if (route === "#/credits" && !credits) loadCredits();
-  if (route === "#/practice" && round && (round.phase === "study" || (round.phase === "ask" && ["dictation", "listen-meaning"].includes(round.questions[round.index].type)))) {
+  const question = round && round.questions ? round.questions[round.index] : null;
+  const autoAsk = round && round.phase === "ask" && question && (question.type === "dictation" || question.type === "listen-meaning");
+  const autoFeedback = round && round.phase === "feedback" && question && CHOICE_TYPES.has(question.type);
+  const token = round ? `${round.phase}:${round.index}` : "";
+  if (route === "#/practice" && round && (round.phase === "study" || autoAsk || autoFeedback) && round.spokenToken !== token) {
+    round.spokenToken = token;
     const word = round.phase === "study"
       ? findWord(round.questions[round.studyIndex].wordId)
-      : findWord(round.questions[round.index].wordId);
+      : findWord(question.wordId);
     playStatus = "正在播放…";
     const status = document.getElementById("play-status");
     if (status) status.textContent = playStatus;
@@ -447,6 +535,9 @@ function afterRender() {
       const node = document.getElementById("play-status");
       if (node) node.textContent = playStatus;
     });
+  }
+  if (round && round.phase === "feedback") {
+    window.setTimeout(() => document.querySelector(".fx")?.remove(), 1000);
   }
 }
 
@@ -495,10 +586,60 @@ function startRound(mode, options = {}) {
     lastCorrect: null,
     lastAnswer: "",
     bookNote: "",
+    letters: "",
   };
   playStatus = "";
   saveRound();
   go("#/practice");
+}
+
+function startConsolidation(ids) {
+  const unique = shuffle([...new Set(ids)].map((id) => findWord(id)).filter(Boolean));
+  if (!unique.length) return;
+  round = {
+    mode: "consolidate",
+    questions: [makeQuestion(unique[0], questionType("mixed"), allWords())],
+    queue: unique.slice(1).map((item) => item.id),
+    consolidateIds: unique.map((item) => item.id),
+    goal: unique.length,
+    mastered: 0,
+    solved: [],
+    index: 0,
+    studyIndex: 0,
+    phase: "ask",
+    correct: 0,
+    missed: [],
+    startedAt: Date.now(),
+    deadline: null,
+    listIds: [...new Set(unique.map((item) => item.listId))],
+    threshold: state.settings.threshold,
+    minutes: 0,
+    result: null,
+    lastCorrect: null,
+    lastAnswer: "",
+    bookNote: "",
+    letters: "",
+  };
+  playStatus = "";
+  saveRound();
+  go("#/practice");
+}
+
+function currentSpelling() {
+  const question = round.questions[round.index];
+  const word = findWord(question.wordId);
+  return assembleAnswer(presentSlots(word, question.hint), round.letters || "");
+}
+
+function pushLetter(letter) {
+  const question = round.questions[round.index];
+  if (!question || !SPELL_TYPES.has(question.type) || round.phase !== "ask") return;
+  const word = findWord(question.wordId);
+  const open = presentSlots(word, question.hint).filter((slot) => slot.kind === "letter").length;
+  if (letter === "back") round.letters = (round.letters || "").slice(0, -1);
+  else if ((round.letters || "").length < open) round.letters = `${round.letters || ""}${letter}`;
+  saveRound();
+  render();
 }
 
 function beginQuiz() {
@@ -517,12 +658,25 @@ function gradeCurrent(answer) {
   let ok = false;
   if (question.type === "zh-en") ok = isTranslationCorrect(answer, word, allWords());
   else if (question.type === "dictation") ok = isCorrect(answer, word);
+  else if (question.type === "zh-en-choice") ok = answer.trim().toLowerCase() === practiceHead(word).toLowerCase();
   else ok = answer === word.meaning;
   const before = state.wrongBook[word.id]?.remaining;
   state.wrongBook = applyAnswer(state.wrongBook, word, ok);
   saveState(state);
   if (ok) round.correct += 1;
   else round.missed.push(word.id);
+  if (round.mode === "consolidate") {
+    if (ok && !(round.solved || []).includes(word.id)) {
+      round.solved = [...(round.solved || []), word.id];
+      round.mastered = round.solved.length;
+    }
+    round.queue = requeue(round.queue || [], word.id, ok, 2);
+    if (round.queue.length) {
+      const upcoming = findWord(round.queue[0]);
+      round.queue = round.queue.slice(1);
+      round.questions.push(makeQuestion(upcoming, questionType("mixed"), allWords()));
+    }
+  }
   round.lastCorrect = ok;
   round.lastAnswer = answer;
   round.phase = "feedback";
@@ -553,12 +707,16 @@ function finish(timedOut) {
   const percent = Number(formatPercent(correct, total));
   const missedWords = [];
   const seen = new Set();
-  for (const id of round.missed) {
+  const missedIds = round.mode === "consolidate"
+    ? (round.consolidateIds || []).filter((id) => !(round.solved || []).includes(id))
+    : round.missed;
+  for (const id of missedIds) {
     if (seen.has(id)) continue;
     seen.add(id);
     const word = findWord(id);
     if (word) missedWords.push({ id, word: word.word, ipa: word.ipa || "", meaning: word.meaning });
   }
+  const consolidateDone = round.mode === "consolidate" && missedWords.length === 0;
   const result = {
     id: crypto.randomUUID(),
     date: new Date().toISOString(),
@@ -566,10 +724,10 @@ function finish(timedOut) {
     listsLabel: listsLabel(round.listIds),
     listIds: round.listIds,
     mode: round.mode,
-    correct,
-    total,
-    percent,
-    passed: correct * 100 >= round.threshold * total,
+    correct: consolidateDone ? round.goal : correct,
+    total: consolidateDone ? round.goal : total,
+    percent: consolidateDone ? 100 : percent,
+    passed: consolidateDone ? true : correct * 100 >= round.threshold * total,
     seconds,
     timedOut: Boolean(timedOut),
     threshold: round.threshold,
@@ -661,12 +819,17 @@ app.addEventListener("click", (event) => {
     const choice = round.questions[round.index].choices[Number(target.dataset.index)];
     gradeCurrent(choice);
   } else if (action === "submit-typed") {
-    gradeCurrent(document.getElementById("answer")?.value || "");
+    gradeCurrent(currentSpelling());
+  } else if (action === "key") {
+    pushLetter(target.dataset.key);
+  } else if (action === "consolidate") {
+    startConsolidation((round.result?.missed || []).map((item) => item.id));
   } else if (action === "next") {
     if (round.index + 1 >= round.questions.length) finish(false);
     else {
       round.index += 1;
       round.phase = "ask";
+      round.letters = "";
       playStatus = "";
       saveRound();
       render();
@@ -745,9 +908,18 @@ app.addEventListener("input", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && event.target.id === "answer") {
+  if (!round || round.phase !== "ask") return;
+  const type = round.questions[round.index]?.type;
+  if (!SPELL_TYPES.has(type)) return;
+  if (event.key === "Enter") {
     event.preventDefault();
-    gradeCurrent(event.target.value || "");
+    gradeCurrent(currentSpelling());
+  } else if (event.key === "Backspace") {
+    event.preventDefault();
+    pushLetter("back");
+  } else if (/^[a-z]$/i.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    pushLetter(event.key.toLowerCase());
   }
 });
 

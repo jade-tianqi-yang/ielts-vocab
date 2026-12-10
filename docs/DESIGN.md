@@ -10,18 +10,31 @@ Class 12 到 Class 27 的词已经写在课堂笔记里，但分散在几份整�
 
 ## 练习是怎样设计的
 
-默认一轮 25 个词、10 分钟、正确率达到 95% 才通过。这三个数在设置里可以改，并写入 `localStorage`。时间设为 0 表示不限时。及格的判断是 `答对数 × 100 ≥ 及格线 × 题数`，所以 25 题、95% 时，24 题通过，23 题不通过。词表不够 25 个时，这一轮就用现有的全部，及格线仍按实际题数计算。
+默认一轮 50 个词、15 分钟、正确率达到 95% 才通过。这三个数在设置里可以改，并写入 `localStorage`。时间设为 0 表示不限时。及格的判断是 `答对数 × 100 ≥ 及格线 × 题数`。50 题、95% 时，48 题通过（96%），47 题是 94%，不通过。词表不够 50 个时，这一轮就用现有的全部，及格线仍按实际题数计算。已经保存在浏览器里、并且仍是旧默认值 25 词 / 10 分钟的设置，会在读取时改成 50 / 15；如果其中一项已经被改过，就保持原样。练习记录、错词本和导入的词表不会被改掉。
 
 先学一遍是可选项。它在计时开始之前展示单词、音标、中文和发音。计时从第一道题开始。时间到了，还没做的题算错。
 
-四种题对应不同的提取方式：
+## 这一轮改动背后的原因
+
+答错时把「你的答案」和「正确答案」并排放。选择题本来就会把选错的项标出来，再加一行对照，是为了让 Jade 看清自己选了什么。拼写题则按字母标出哪几个不一样，因为 IELTS 里拼写错一个字母也算错，她需要看见错在哪一格。
+
+选完一个选项之后马上播放正确发音，并写出英文、音标和中文。听一遍正确的声音，比只看对错更容易把词和意思接上。中选英是新的选择题：题面是中文，四个选项是英文。中译英仍然是拼写。混合模式里五种题都会出现。
+
+拼写题用空格显示词的长度。词和词之间的空格留成空隙，a / an / the 直接写出，连字符和撇号也直接写出，因为这些不是要回忆的字母。括号里的说明，例如 run over (time)，不要求拼出来，空格也不为它留位置；判分仍然接受不带括号的写法。每一题随机给一种提示：词性、把目标词挖空的例句，或前两个字母。中文意思一直看着。手机上可以用屏幕字母键，也可以用系统键盘，字母按顺序填进空格。
+
+一轮结束可以「巩固本轮错词」。这一轮只用刚才错过的词，题型混合。某个词再错，就排到后面几题再出现，直到每个词至少答对一次，这一轮才结束。错词本的规则没有变：一个错词以后还要再答对两次，才会从错词本里消失。巩固这一轮不计时，避免时间到了却还有词没练会。
+
+## 练习是怎样出题的
+
+题型对应不同的提取方式：
 
 - 英译中是多项选择，练识别。
-- 中译英要打出单词，练回忆。
+- 中选英是看中文、选英文。
+- 中译英要拼出单词，练回忆。
 - 听音写词是听写。
 - 听音选义是听音之后选中文。
 
-混合模式在这四种里随机。错词回炉只出错词，题目类型同样在这四种里随机，这样识别和回忆都会再碰到。
+混合模式在这五种里随机。错词回炉只出错词，题目类型同样在这五种里随机，这样识别和回忆都会再碰到。
 
 打字判断忽略大小写和首尾空格，并接受成对的英式 / 美式拼写（-ise/-ize、-our/-or，以及 centre/center 这类成对词）。词条开头的 a / an / the / to 可以不打。听写只接受当前这一个词。中译英里，如果两条词的中文完全一样（例如 subsidise 和 subsidy 都是「补贴」），打其中任意一个都算对。
 
@@ -83,11 +96,23 @@ It is also a public tool. Jade's bank is the default. Other people can import a 
 
 ## How practice is shaped
 
-A round defaults to 25 words, 10 minutes, and a 95% pass mark. All three are settings stored in `localStorage`. A time limit of 0 means the round is untimed. A round passes when `correct × 100 ≥ threshold × number of questions`. At the defaults, 24 out of 25 passes and 23 out of 25 does not. If the selected lists have fewer words than the round size, the round uses all of them and the threshold still applies to that smaller total.
+A round defaults to 50 words, 15 minutes, and a 95% pass mark. All three are settings stored in `localStorage`. A time limit of 0 means the round is untimed. A round passes when `correct × 100 ≥ threshold × number of questions`. At 50 questions and 95%, 48 correct is a pass (96%) and 47 correct is 94%, a fail. If the selected lists have fewer than 50 words, the round uses all of them and the threshold still applies to that smaller total. A saved setting that is still the old pair of 25 words and 10 minutes is moved to 50 and 15 when it is read. If either value was already changed, both stay as saved. History, the wrong-word book and imported lists are left as they are.
 
 The optional study pass shows the word, IPA, meaning, and audio before the clock starts. When time runs out, unanswered questions count as wrong.
 
-The four tasks ask for different kinds of retrieval: multiple-choice recognition, typed recall, dictation, and choosing a meaning after listening. Mixed mode picks one of the four for each question. The wrong-word mode uses only the wrong-word list and also mixes those four tasks.
+## Why this round of changes
+
+A wrong answer shows 你的答案 beside 正确答案. Choice questions already tint the chosen option; the extra line makes the comparison explicit. Typed answers mark the letters that differ, because a single misspelt letter is wrong in IELTS and the learner needs to see which slot it was.
+
+After a choice, the app plays the correct pronunciation and shows the English word, its IPA and the Chinese meaning. Hearing the right sound ties the form to the meaning. 中选英 is the new choice task: the prompt is Chinese and the four options are English words. 中译英 is still typed spelling. Mixed mode draws from all five tasks.
+
+Spelling questions show one slot per letter. Spaces between words stay as gaps. A leading a, an or the is written out, and hyphens and apostrophes are shown as themselves, because those are not letters to recall. A parenthetical note such as run over (time) is not required and has no slots; grading still accepts the head without the note. Each spelling question shows one hint, chosen from the part of speech, the example with the target blanked, or the first two letters. The Chinese meaning stays on screen. Letters can be typed on the system keyboard or tapped on the on-screen keys, and they fill the slots in order.
+
+巩固本轮错词 starts a round made only of the words missed just now, with mixed tasks. A word that is missed again is placed a few questions later, and the round ends only when every word in it has been answered correctly once. The wrong-word book is unchanged: a miss still needs two later correct answers before it leaves the book. This consolidation round is untimed, so the clock cannot end it while a word is still unlearned.
+
+## How a question is chosen
+
+The tasks ask for different kinds of retrieval: English-to-Chinese choices, Chinese-to-English choices, typed spelling, dictation, and choosing a meaning after listening. Mixed mode picks one of the five for each question. The wrong-word mode uses only the wrong-word list and also mixes those five tasks.
 
 Typed checking ignores case and surrounding spaces, and accepts regular British/American pairs (`-ise`/`-ize`, `-our`/`-or`, and pairs such as centre/center). A leading a/an/the/to may be omitted. Dictation accepts only the current headword. Chinese-to-English also accepts another headword when the Chinese gloss is identical, as with subsidise and subsidy, both glossed 补贴.
 

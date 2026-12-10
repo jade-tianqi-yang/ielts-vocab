@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
-import { applyAnswer, buildRound } from "../js/engine/session.js";
+import { applyAnswer, buildRound, requeue } from "../js/engine/session.js";
+import { assembleAnswer, blankSlots, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
+import { migrateSettings } from "../js/engine/store.js";
 
 function word(text, extra = {}) {
   return { id: extra.id || text, word: text, meaning: extra.meaning || text, ipa: "", ...extra };
@@ -33,9 +35,56 @@ test("a leading article or to is optional", () => {
 test("the pass mark is at least the threshold", () => {
   assert.equal(passed(24, 25, 95), true);
   assert.equal(passed(23, 25, 95), false);
-  assert.equal(passed(19, 20, 95), true);
-  assert.equal(formatPercent(23, 25), "92");
-  assert.equal(formatPercent(24, 25), "96");
+  assert.equal(passed(48, 50, 95), true);
+  assert.equal(passed(47, 50, 95), false);
+  assert.equal(formatPercent(47, 50), "94");
+  assert.equal(formatPercent(48, 50), "96");
+});
+
+test("spelling slots keep spaces, articles, hyphens and drop parentheses", () => {
+  const heritage = spellSlots({ word: "cultural heritage" });
+  assert.deepEqual(heritage.filter((slot) => slot.kind === "letter").map((slot) => slot.char).join(""), "culturalheritage");
+  assert.equal(heritage.filter((slot) => slot.kind === "gap").length, 1);
+  assert.equal(blankSlots(heritage), 16);
+
+  const arts = spellSlots({ word: "the arts" });
+  assert.deepEqual(arts.filter((slot) => slot.kind === "fixed").map((slot) => slot.char), ["t", "h", "e"]);
+  assert.equal(blankSlots(arts), 4);
+  assert.equal(arts.some((slot) => slot.kind === "gap"), true);
+
+  const fix = spellSlots({ word: "a short-term fix" });
+  assert.equal(fix[0].kind, "fixed");
+  assert.equal(fix[0].char, "a");
+  assert.equal(fix.some((slot) => slot.kind === "mark" && slot.char === "-"), true);
+
+  const phrase = spellSlots({ word: "run over (time)" });
+  assert.equal(practiceHead({ word: "run over (time)" }), "run over");
+  assert.equal(phrase.some((slot) => slot.char === "("), false);
+  assert.equal(blankSlots(phrase), 7);
+
+  const point = spellSlots({ word: "That's a fair point." });
+  assert.equal(point.some((slot) => slot.kind === "mark" && slot.char === "'"), true);
+  assert.equal(assembleAnswer(presentSlots({ word: "grant" }, { kind: "letters" }), ""), "gr");
+});
+
+test("saved 25-word 10-minute defaults move to 50 and 15", () => {
+  const migrated = migrateSettings({ roundSize: 25, minutes: 10, displayName: "Jade" });
+  assert.equal(migrated.roundSize, 50);
+  assert.equal(migrated.minutes, 15);
+  assert.equal(migrated.displayName, "Jade");
+  assert.equal(migrated.defaultsVersion, 2);
+  const custom = migrateSettings({ roundSize: 40, minutes: 12, defaultsVersion: 0 });
+  assert.equal(custom.roundSize, 40);
+  assert.equal(custom.minutes, 12);
+  const kept = migrateSettings({ roundSize: 25, minutes: 10, defaultsVersion: 2 });
+  assert.equal(kept.roundSize, 25);
+  assert.equal(kept.minutes, 10);
+});
+
+test("a consolidation miss returns a few questions later", () => {
+  assert.deepEqual(requeue(["b", "c"], "a", false, 2), ["b", "c", "a"]);
+  assert.deepEqual(requeue(["b"], "a", true, 2), ["b"]);
+  assert.deepEqual(requeue([], "a", false, 2), ["a"]);
 });
 
 test("same Chinese gloss accepts either headword only in translation", () => {

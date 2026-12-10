@@ -1,6 +1,7 @@
 import { passed, scorePercent } from "./grade.js";
+import { pickHint, practiceHead } from "./spell.js";
 
-export const PRACTICE_TYPES = ["en-zh", "zh-en", "dictation", "listen-meaning"];
+export const PRACTICE_TYPES = ["en-zh", "zh-en", "zh-en-choice", "dictation", "listen-meaning"];
 
 export function shuffle(list, rng = Math.random) {
   const copy = list.slice();
@@ -11,7 +12,7 @@ export function shuffle(list, rng = Math.random) {
   return copy;
 }
 
-function choicesFor(word, bank, rng) {
+function meaningChoices(word, bank, rng) {
   const correct = word.meaning;
   const seen = new Set([correct]);
   const options = [];
@@ -22,6 +23,39 @@ function choicesFor(word, bank, rng) {
     if (options.length === 3) break;
   }
   return shuffle([correct, ...options], rng);
+}
+
+function englishChoices(word, bank, rng) {
+  const correct = practiceHead(word);
+  const seen = new Set([correct.toLowerCase()]);
+  const options = [];
+  for (const other of shuffle(bank, rng)) {
+    const label = practiceHead(other);
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    options.push(label);
+    if (options.length === 3) break;
+  }
+  return shuffle([correct, ...options], rng);
+}
+
+export function makeQuestion(word, type, bank, rng = Math.random) {
+  const typed = type === "zh-en" || type === "dictation";
+  return {
+    wordId: word.id,
+    type,
+    choices: type === "zh-en-choice"
+      ? englishChoices(word, bank, rng)
+      : (type === "en-zh" || type === "listen-meaning" ? meaningChoices(word, bank, rng) : null),
+    hint: typed ? pickHint(word, rng) : null,
+  };
+}
+
+export function requeue(queue, wordId, ok, delay = 2) {
+  if (ok) return queue.slice();
+  const next = queue.slice();
+  next.splice(Math.min(delay, next.length), 0, wordId);
+  return next;
 }
 
 export function questionType(mode, rng = Math.random) {
@@ -37,13 +71,7 @@ export function buildRound({ words, bank, wrongBook, size, mode, rng = Math.rand
   const rest = shuffle(pool.filter((word) => !wrongBook[word.id]), rng);
   const ordered = mode === "wrong" ? due : due.concat(rest);
   const picked = shuffle(ordered.slice(0, Math.min(size, ordered.length)), rng);
-  return picked.map((word) => {
-    const type = questionType(mode, rng);
-    const choices = type === "en-zh" || type === "listen-meaning"
-      ? choicesFor(word, bank, rng)
-      : null;
-    return { wordId: word.id, type, choices };
-  });
+  return picked.map((word) => makeQuestion(word, questionType(mode, rng), bank, rng));
 }
 
 export function applyAnswer(book, word, ok, now = new Date().toISOString()) {
