@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
-import { applyAnswer, buildRound } from "../js/engine/session.js";
+import { applyAnswer, buildRound, requeue, selectRoundWords } from "../js/engine/session.js";
+import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
+import { migrateSettings, practiceSummary } from "../js/engine/store.js";
 
 function word(text, extra = {}) {
   return { id: extra.id || text, word: text, meaning: extra.meaning || text, ipa: "", ...extra };
@@ -33,9 +35,109 @@ test("a leading article or to is optional", () => {
 test("the pass mark is at least the threshold", () => {
   assert.equal(passed(24, 25, 95), true);
   assert.equal(passed(23, 25, 95), false);
-  assert.equal(passed(19, 20, 95), true);
-  assert.equal(formatPercent(23, 25), "92");
-  assert.equal(formatPercent(24, 25), "96");
+  assert.equal(passed(38, 40, 95), true);
+  assert.equal(passed(37, 40, 95), false);
+  assert.equal(passed(32, 33, 95), true);
+  assert.equal(passed(31, 33, 95), false);
+  assert.equal(formatPercent(37, 40), "92.5");
+  assert.equal(formatPercent(32, 33), "97");
+});
+
+test("a spelling hint skips a missing part of speech and example", () => {
+  assert.deepEqual(hintKinds({ word: "genre" }), ["letters"]);
+  assert.deepEqual(hintKinds({ word: "genre", pos: "", example: "" }), ["letters"]);
+  assert.deepEqual(hintKinds({ word: "grant", pos: "n." }), ["pos", "letters"]);
+});
+
+test("spelling slots keep spaces, articles, hyphens and drop parentheses", () => {
+  const heritage = spellSlots({ word: "cultural heritage" });
+  assert.deepEqual(heritage.filter((slot) => slot.kind === "letter").map((slot) => slot.char).join(""), "culturalheritage");
+  assert.equal(heritage.filter((slot) => slot.kind === "gap").length, 1);
+  assert.equal(blankSlots(heritage), 16);
+
+  const arts = spellSlots({ word: "the arts" });
+  assert.deepEqual(arts.filter((slot) => slot.kind === "fixed").map((slot) => slot.char), ["t", "h", "e"]);
+  assert.equal(blankSlots(arts), 4);
+  assert.equal(arts.some((slot) => slot.kind === "gap"), true);
+
+  const fix = spellSlots({ word: "a short-term fix" });
+  assert.equal(fix[0].kind, "fixed");
+  assert.equal(fix[0].char, "a");
+  assert.equal(fix.some((slot) => slot.kind === "mark" && slot.char === "-"), true);
+
+  const phrase = spellSlots({ word: "run over (time)" });
+  assert.equal(practiceHead({ word: "run over (time)" }), "run over");
+  assert.equal(phrase.some((slot) => slot.char === "("), false);
+  assert.equal(blankSlots(phrase), 7);
+
+  const point = spellSlots({ word: "That's a fair point." });
+  assert.equal(point.some((slot) => slot.kind === "mark" && slot.char === "'"), true);
+  assert.equal(assembleAnswer(presentSlots({ word: "grant" }, { kind: "letters" }), ""), "gr");
+});
+
+test("saved 25-word 10-minute defaults move the timer to 15 minutes", () => {
+  const migrated = migrateSettings({ roundSize: 25, minutes: 10, displayName: "Jade" });
+  assert.equal(migrated.minutes, 15);
+  assert.notEqual(migrated.roundSize, 50);
+  assert.equal(migrated.displayName, "Jade");
+  assert.equal(migrated.defaultsVersion, 2);
+  const custom = migrateSettings({ roundSize: 40, minutes: 12, defaultsVersion: 0 });
+  assert.equal(custom.minutes, 12);
+  const kept = migrateSettings({ roundSize: 25, minutes: 10, defaultsVersion: 2 });
+  assert.equal(kept.minutes, 10);
+});
+
+test("one class uses every word, and never more than 40", () => {
+  const one = Array.from({ length: 33 }, (_, index) => word(`w${index}`, { id: `a${index}`, listId: "c12" }));
+  assert.equal(selectRoundWords({ groups: [one], rng: () => 0 }).length, 33);
+  const long = Array.from({ length: 45 }, (_, index) => word(`x${index}`, { id: `b${index}`, listId: "c1" }));
+  const capped = selectRoundWords({ groups: [long], wrongBook: { b44: { remaining: 2 } }, rng: () => 0.3 });
+  assert.equal(capped.length, 40);
+  assert.equal(capped.some((item) => item.id === "b44"), true);
+});
+
+test("several classes share 40 words, wrong words first, no duplicates", () => {
+  const left = Array.from({ length: 30 }, (_, index) => word(index === 0 ? "grant" : `a${index}`, { id: `a${index}`, listId: "c12" }));
+  const right = Array.from({ length: 30 }, (_, index) => word(index === 0 ? "grant" : `b${index}`, { id: `b${index}`, listId: "c13" }));
+  const wrongBook = { a1: { remaining: 2 }, b2: { remaining: 2 } };
+  const picked = selectRoundWords({ groups: [left, right], wrongBook, rng: () => 0.1 });
+  assert.equal(picked.length, 40);
+  const ids = picked.map((item) => item.id);
+  assert.equal(ids.includes("a1"), true);
+  assert.equal(ids.includes("b2"), true);
+  assert.equal(new Set(picked.map((item) => item.word)).size, picked.length);
+  const fromLeft = picked.filter((item) => item.listId === "c12" && !wrongBook[item.id]).length;
+  const fromRight = picked.filter((item) => item.listId === "c13" && !wrongBook[item.id]).length;
+  assert.ok(Math.abs(fromLeft - fromRight) <= 1);
+  const small = selectRoundWords({
+    groups: [
+      [word("one", { id: "1", listId: "c1" }), word("two", { id: "2", listId: "c1" })],
+      [word("two", { id: "3", listId: "c2" }), word("three", { id: "4", listId: "c2" })],
+    ],
+    rng: () => 0,
+  });
+  assert.equal(small.length, 3);
+});
+
+test("practice summary counts rounds, pass rate and consecutive days", () => {
+  const now = new Date(2026, 11, 10, 15, 0, 0);
+  const summary = practiceSummary([
+    { date: new Date(2026, 11, 10, 9).toISOString(), passed: true },
+    { date: new Date(2026, 11, 9, 9).toISOString(), passed: false },
+    { date: new Date(2026, 11, 8, 9).toISOString(), passed: true },
+    { date: new Date(2026, 11, 1, 9).toISOString(), passed: true },
+    { passed: true },
+  ], now);
+  assert.equal(summary.rounds, 5);
+  assert.equal(summary.passRate, 80);
+  assert.equal(summary.practiceDays, 4);
+  assert.equal(summary.streak, 3);
+});
+
+test("a consolidation miss returns a few questions later", () => {
+  assert.deepEqual(requeue(["b", "c"], "a", false, 2), ["b", "c", "a"]);
+  assert.deepEqual(requeue(["b"], "a", true, 2), ["b"]);
+  assert.deepEqual(requeue([], "a", false, 2), ["a"]);
 });
 
 test("same Chinese gloss accepts either headword only in translation", () => {
