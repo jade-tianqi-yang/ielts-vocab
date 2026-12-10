@@ -184,6 +184,8 @@ h2::after, .brand h1::after {
 .bar { display: flex; gap: 12px; margin-top: 28px; }
 .bar > * { flex: 1; }
 .bar .primary, .bar .secondary { width: 100%; }
+.bar.wrap { flex-wrap: wrap; }
+.bar.wrap > * { flex: 1 1 180px; white-space: nowrap; }
 
 .note { color: var(--warn); margin-top: 12px; }
 .fine { color: var(--muted); font-size: 0.85rem; }
@@ -344,8 +346,9 @@ textarea.answer { min-height: 140px; resize: vertical; }
   color: var(--ink);
 }
 .key.wide { grid-column: span 2; }
-.compare { margin: 12px 0 18px; font-size: 1.2rem; }
-.compare span { display: block; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.08em; margin-top: 8px; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0 18px; font-size: 1.2rem; }
+.compare p { margin: 0; }
+.compare span { display: block; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.08em; margin-bottom: 4px; }
 .compare i { font-style: normal; }
 .compare i.bad, .compare i.extra { color: var(--fail); text-decoration: underline; }
 .compare i.missing { color: var(--fail); }

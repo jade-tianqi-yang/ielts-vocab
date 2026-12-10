@@ -562,7 +562,7 @@ function renderResult(result, options = {}) {
       <h2>这次没记住</h2>
       <ul class="missed">${missed}</ul>
     </article>
-    <div class="bar">
+    <div class="bar wrap">
       ${Array.isArray(result.missed) && result.missed.length ? `<button type="button" class="primary" data-action="consolidate">巩固本轮错词</button>` : ""}
       ${options.fromHistory
         ? `<button type="button" class="secondary" data-action="close-record">返回记录</button>`
