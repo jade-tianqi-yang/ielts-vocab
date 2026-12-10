@@ -2,7 +2,7 @@ import { speakWord } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
 import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
-import { assembleAnswer, blankedExample, letterDiff, practiceHead, presentSlots, slotText } from "./engine/spell.js";
+import { assembleAnswer, blankedExample, practiceHead, presentSlots, slotText } from "./engine/spell.js";
 import { applyImport, clampSettings, exportPayload, loadState, practiceSummary, pushHistory, saveState } from "./engine/store.js";
 
 const MODES = [
@@ -413,17 +413,6 @@ function correctChoice(question, word) {
   return question.type === "zh-en-choice" ? practiceHead(word) : word.meaning;
 }
 
-function compareHtml(question, word) {
-  if (round.lastCorrect) return "";
-  const typed = SPELL_TYPES.has(question.type);
-  const right = typed ? slotText(presentSlots(word, null)) : correctChoice(question, word);
-  const yours = round.lastAnswer || "";
-  const yoursHtml = typed
-    ? letterDiff(right, yours).map((mark) => `<i class="${mark.status}">${esc(mark.char || "□")}</i>`).join("")
-    : esc(yours || "（空）");
-  return `<div class="compare"><p><span>你的答案</span> ${yoursHtml || "（空）"}</p><p><span>正确答案</span> ${esc(right)}</p></div>`;
-}
-
 function promptHtml(text, extra = "") {
   const longest = String(text || "").split(/\s+/).reduce((max, part) => Math.max(max, part.length), 1);
   const cls = extra ? `prompt-word ${extra}` : "prompt-word";
@@ -474,8 +463,9 @@ function renderQuestion() {
     answerArea = `<div class="spell-field${tone}">${renderSlots(word, question)}
       <input id="spell-input" class="spell-input" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="拼写" value="${esc(round.letters || "")}" ${asking ? "" : "disabled"}></div>`;
   }
-  const status = asking ? "" : (round.lastCorrect ? "对了" : "这次不对");
-  const compare = asking || round.lastCorrect ? "" : compareHtml(question, word);
+  const correctLine = spelling
+    ? `<p class="correct-line">${!asking && !round.lastCorrect ? `<span>正确答案</span> ${esc(slotText(presentSlots(word, null)))}` : ""}</p>`
+    : "";
   const canReplay = listen || question.type === "en-zh" || question.type === "zh-en-choice";
   const finished = round.index + 1 >= round.questions.length;
   const primaryLabel = asking && spelling ? "提交" : (finished && !asking ? "查看成绩" : "下一题");
@@ -496,8 +486,7 @@ function renderQuestion() {
       <div class="prompt-slot">${prompt}</div>
       <div class="secondary-slot">${secondary}</div>
       <div class="answer-slot">${answerArea}</div>
-      <p class="status-slot ${asking ? "" : (round.lastCorrect ? "ok" : "no")}">${esc(status)}</p>
-      <div class="compare-slot">${compare}</div>
+      ${correctLine}
       <p class="fine play-status" id="play-status">${esc(playStatus)}</p>
       <div class="bar practice-bar">
         <button type="button" class="secondary${canReplay ? "" : " slot-hidden"}" data-action="replay" tabindex="${canReplay ? "0" : "-1"}">播放</button>
@@ -552,7 +541,10 @@ function practiceHeader(title) {
 
 function afterRender() {
   const spell = document.getElementById("spell-input");
-  if (spell && !spell.disabled) spell.focus({ preventScroll: true });
+  if (spell && !spell.disabled) {
+    spell.focus({ preventScroll: true });
+    document.querySelector(".practice-bar")?.scrollIntoView({ block: "nearest" });
+  }
   const input = document.getElementById("answer");
   if (input) input.focus();
   const route = location.hash;

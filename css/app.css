@@ -142,13 +142,13 @@ h2::after, .brand h1::after {
   color: var(--ink);
   font-size: 1.2rem;
 }
-.chip { align-items: center; flex-wrap: nowrap; overflow-wrap: normal; gap: 10px; }
+.chip { align-items: center; flex-wrap: nowrap; overflow-wrap: normal; gap: 6px; padding-left: 0; padding-right: 0; }
 .chip-name {
   flex: 1;
   min-width: 0;
   white-space: nowrap;
-  font-size: 0.72rem;
-  letter-spacing: -0.03em;
+  font-size: 0.9rem;
+  letter-spacing: -0.055em;
   line-height: 1.2;
 }
 .chip small { flex: none; white-space: nowrap; }
@@ -205,13 +205,17 @@ h2::after, .brand h1::after {
 .fine { color: var(--muted); font-size: 0.95rem; }
 .links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
 
-.prompt-slot { height: 7.6rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.prompt-slot { height: 6.8rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .secondary-slot { height: 4.6rem; overflow: hidden; }
 .answer-slot { min-height: 256px; }
-.status-slot { height: 1.5rem; margin: 8px 0 0; font-size: 1.05rem; }
-.status-slot.ok { color: var(--ok); }
-.status-slot.no { color: var(--fail); }
-.compare-slot { height: 3.5rem; overflow: hidden; }
+.correct-line {
+  height: 1.6rem;
+  margin: 8px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 1.05rem;
+}
+.correct-line span { color: var(--muted); font-size: 0.82rem; letter-spacing: 0.06em; margin-right: 8px; }
 .play-status { min-height: 1.3rem; margin: 6px 0 0; }
 .prompt-word {
   font-size: clamp(1.45rem, calc(100cqi / (var(--len, 8) * 0.72)), 2.8rem);
@@ -372,6 +376,14 @@ textarea.answer { min-height: 140px; resize: vertical; }
 }
 .slot:not(.filled):not(.fixed) { color: transparent; }
 .slot-mark, .slot.fixed { border-bottom-color: transparent; color: var(--muted); }
+.spell-field.good .slot:not(.fixed) { border-bottom-color: var(--ok); }
+.spell-field.bad .slot:not(.fixed) { border-bottom-color: var(--fail); }
+.spell-field.good .slot.filled,
+.spell-field.good .slot.fixed,
+.spell-field.good .slot-mark { color: var(--ok); }
+.spell-field.bad .slot.filled,
+.spell-field.bad .slot.fixed,
+.spell-field.bad .slot-mark { color: var(--fail); }
 .slot-gap { width: 1.1rem; }
 .hint { color: var(--accent); margin: 0; font-size: 1.15rem; }
 .keys { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 8px 0 16px; }
@@ -388,12 +400,6 @@ textarea.answer { min-height: 140px; resize: vertical; }
 .compare i { font-style: normal; }
 .compare i.bad, .compare i.extra { color: var(--fail); text-decoration: underline; }
 .compare i.missing { color: var(--fail); }
-@keyframes status-in { from { opacity: 0; } to { opacity: 1; } }
-.status-slot.ok, .status-slot.no { animation: status-in 180ms ease; }
-@media (prefers-reduced-motion: reduce) {
-  .status-slot.ok, .status-slot.no { animation: none; }
-}
-
 @media (max-width: 380px) {
   .shell { padding: 22px 18px 56px; }
   h1 { font-size: 2rem; }
