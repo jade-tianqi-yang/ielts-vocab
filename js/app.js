@@ -2,7 +2,7 @@ import { speakWord } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
 import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
-import { assembleAnswer, blankedExample, letterDiff, practiceHead, presentSlots, slotText } from "./engine/spell.js";
+import { assembleAnswer, blankedExample, practiceHead, presentSlots } from "./engine/spell.js";
 import { applyImport, clampSettings, exportPayload, loadState, practiceSummary, pushHistory, saveState } from "./engine/store.js";
 
 const MODES = [
@@ -30,7 +30,6 @@ let importPreview = null;
 let importDraft = "";
 let playStatus = "";
 let timerId = 0;
-let reviewResult = null;
 
 const THEME_KEY = "librelex.theme";
 const app = document.querySelector("#app");
@@ -159,7 +158,6 @@ function saveRound() {
 }
 
 function go(hash) {
-  if (hash !== "#/history") reviewResult = null;
   if (location.hash === hash) render();
   else location.hash = hash;
 }
@@ -185,7 +183,7 @@ function renderHome() {
   const wrongCount = Object.keys(state.wrongBook).length;
   const chips = visibleLists().map((list) => `
     <button type="button" class="chip ${ids.has(list.id) ? "on" : ""}" data-action="toggle-list" data-id="${esc(list.id)}">
-      ${esc(list.name)}
+      <span class="chip-name">${esc(list.name)}</span>
       <small>${list.count} 词${list.custom ? " · 导入" : ""}</small>
     </button>`).join("");
   const modes = MODES.map(([id, label, hint]) => `
@@ -281,36 +279,23 @@ function renderWrong() {
 }
 
 function kindLabel(item) {
-  if (!item || item.mode == null) return "未记录";
-  return item.mode === "consolidate" || item.consolidation ? "巩固本轮错词" : "普通练习";
-}
-
-function missedMarkup(item) {
-  if (!Array.isArray(item?.missed)) return `<p class="fine">错词明细未记录</p>`;
-  if (!item.missed.length) return `<p class="fine">这一轮没有错词</p>`;
-  return `<ul class="missed">${item.missed.map((miss) => `<li><strong>${esc(miss.word || "未记录")}</strong> <span class="ipa">${esc(miss.ipa || "")}</span><br>${esc(miss.meaning || "释义未记录")}</li>`).join("")}</ul>`;
+  if (!item || (item.mode == null && item.consolidation == null)) return "未记录";
+  return item.mode === "consolidate" || item.consolidation ? "巩固" : "普通";
 }
 
 function renderHistory() {
-  if (reviewResult) return renderResult(reviewResult, { fromHistory: true });
   const summary = practiceSummary(state.history);
-  const items = state.history.map((item, index) => {
-    const id = item.id || String(index);
+  const items = state.history.map((item) => {
     const total = Number.isFinite(Number(item.total)) ? Number(item.total) : null;
     const correct = Number.isFinite(Number(item.correct)) ? Number(item.correct) : null;
     const score = correct != null && total != null ? `${correct}/${total}` : "成绩未记录";
-    const percent = item.percent == null || item.percent === "" ? "正确率未记录" : `${item.percent}%`;
     const passed = item.passed == null ? "未记录" : (item.passed ? "通过" : "未通过");
-    const seconds = Number.isFinite(Number(item.seconds)) ? formatSeconds(Number(item.seconds)) : "用时未记录";
+    const seconds = Number.isFinite(Number(item.seconds)) ? `用时 ${formatSeconds(Number(item.seconds))}` : "用时未记录";
     return `
-      <li>
-        <button type="button" class="history-open" data-action="open-record" data-id="${esc(id)}">
-          <strong>${item.date ? formatDate(item.date) : "日期未记录"}</strong>
-          <span class="tag ${item.passed ? "" : "no"}">${esc(passed)}</span><br>
-          <span class="fine">${esc(item.listsLabel || "词表未记录")} · ${esc(MODE_LABEL[item.mode] || item.mode || "模式未记录")} · ${esc(kindLabel(item))}</span><br>
-          <span class="fine">${total == null ? "词数未记录" : `${total} 词`} · ${esc(score)} · ${esc(percent)} · ${esc(seconds)}</span>
-          ${missedMarkup(item)}
-        </button>
+      <li class="log-row">
+        <strong>${item.date ? formatDate(item.date) : "日期未记录"}</strong>
+        <span class="tag ${item.passed ? "" : "no"}">${esc(passed)}</span>
+        <span class="fine">${esc(kindLabel(item))} · ${total == null ? "词数未记录" : `${total} 词`} · ${esc(score)} · ${esc(seconds)}</span>
       </li>`;
   }).join("");
   const rate = summary.rounds ? `${summary.passRate}%` : "—";
@@ -319,8 +304,9 @@ function renderHistory() {
     <section class="panel">
       <div class="summary">
         <div><strong>${summary.rounds}</strong><span>总轮数</span></div>
+        <div><strong>${summary.passedCount}</strong><span>通过</span></div>
+        <div><strong>${summary.failedCount}</strong><span>未通过</span></div>
         <div><strong>${rate}</strong><span>通过率</span></div>
-        <div><strong>${summary.streak}</strong><span>连续天数</span></div>
         <div><strong>${summary.practiceDays}</strong><span>练习天数</span></div>
       </div>
       <div class="bar">
@@ -398,13 +384,13 @@ function renderSlots(word, question) {
   const slots = presentSlots(word, question.hint);
   const typed = round.letters || "";
   let index = 0;
-  return `<div class="slots">${slots.map((slot) => {
+  return `<div class="slots" aria-hidden="true">${slots.map((slot) => {
     if (slot.kind === "gap") return `<span class="slot-gap"></span>`;
     if (slot.kind === "mark") return `<span class="slot-mark">${esc(slot.char)}</span>`;
     if (slot.kind === "fixed") return `<span class="slot fixed">${esc(slot.char)}</span>`;
     const char = typed[index] || "";
     index += 1;
-    return `<span class="slot${char ? " filled" : ""}">${esc(char)}</span>`;
+    return `<span class="slot${char ? " filled" : ""}" data-blank>${esc(char) || " "}</span>`;
   }).join("")}</div>`;
 }
 
@@ -419,24 +405,12 @@ function hintLine(word, hint) {
   return "";
 }
 
-function keysHtml() {
-  const letters = "abcdefghijklmnopqrstuvwxyz".split("");
-  return `<div class="keys">${letters.map((letter) => `<button type="button" class="key" data-action="key" data-key="${letter}">${letter}</button>`).join("")}<button type="button" class="key wide" data-action="key" data-key="back">删除</button></div>`;
+function openLetterCount(word, question) {
+  return presentSlots(word, question.hint).filter((slot) => slot.kind === "letter").length;
 }
 
 function correctChoice(question, word) {
   return question.type === "zh-en-choice" ? practiceHead(word) : word.meaning;
-}
-
-function compareHtml(question, word) {
-  if (round.lastCorrect) return "";
-  const typed = SPELL_TYPES.has(question.type);
-  const right = typed ? slotText(presentSlots(word, null)) : correctChoice(question, word);
-  const yours = round.lastAnswer || "";
-  const yoursHtml = typed
-    ? letterDiff(right, yours).map((mark) => `<i class="${mark.status}">${esc(mark.char || "□")}</i>`).join("")
-    : esc(yours || "（空）");
-  return `<div class="compare"><p><span>你的答案</span> ${yoursHtml || "（空）"}</p><p><span>正确答案</span> ${esc(right)}</p></div>`;
 }
 
 function promptHtml(text, extra = "") {
@@ -445,28 +419,16 @@ function promptHtml(text, extra = "") {
   return `<p class="${cls}" style="--len:${longest}">${esc(text)}</p>`;
 }
 
-function fxHtml(ok) {
-  if (ok) {
-    const dots = Array.from({ length: 12 }, (_, index) => {
-      const angle = (index / 12) * Math.PI * 2;
-      const color = ["var(--cyan)", "var(--lavender)", "var(--rose)", "var(--mint)", "var(--gold)"][index % 5];
-      return `<i style="--x:${Math.cos(angle) * 22}px;--y:${Math.sin(angle) * 16}px;background:${color}"></i>`;
-    }).join("");
-    return `<div class="fx ok"><span class="burst">${dots}</span><span class="mark">✓</span></div>`;
-  }
-  return `<div class="fx no"><span class="mark">♡</span><p>没关系，再来一次</p></div>`;
-}
-
 function renderQuestion() {
   const question = round.questions[round.index];
   const word = findWord(question.wordId);
   const total = round.questions.length;
   const listen = question.type === "dictation" || question.type === "listen-meaning";
   const spelling = SPELL_TYPES.has(question.type);
+  const asking = round.phase === "ask";
   const typeLabel = MODE_LABEL[question.type] || question.type;
   const roundLabel = MODE_LABEL[round.mode] || round.mode;
-  const showMeaning = spelling || question.type === "zh-en-choice" || round.phase === "feedback";
-  const showWord = question.type === "en-zh" || round.phase === "feedback";
+  const showWord = question.type === "en-zh" || !asking;
   const limit = round.minutes ? ` / ${round.minutes}:00` : "";
   const progressText = round.mode === "consolidate"
     ? `${round.mastered || 0} / ${round.goal} 已巩固`
@@ -474,47 +436,38 @@ function renderQuestion() {
   const progressWidth = round.mode === "consolidate"
     ? ((round.mastered || 0) / round.goal) * 100
     : ((round.index + 1) / total) * 100;
-  let body = "";
-  if (listen && round.phase === "ask" && question.type !== "dictation") body += promptHtml("听一听", "listen");
-  if (showWord && !(listen && round.phase === "ask" && !spelling)) {
-    body += promptHtml(practiceHead(word));
-    if (question.type === "en-zh" || round.phase === "feedback") body += `<p class="ipa">${esc(word.ipa || "")}</p>`;
+  let prompt = "";
+  if (listen && asking && question.type !== "dictation") prompt = promptHtml("听一听", "listen");
+  else if (showWord && !(listen && asking && !spelling)) {
+    prompt = promptHtml(practiceHead(word));
+    if (question.type === "en-zh" || !asking) prompt += `<p class="ipa">${esc(word.ipa || "")}</p>`;
   }
-  if (showMeaning) body += `<p class="meaning">${esc(word.meaning)}</p>`;
-  if (spelling && round.phase === "ask") {
-    body += hintLine(word, question.hint);
-    body += renderSlots(word, question);
-    body += keysHtml();
+  const secondaryParts = [];
+  if (spelling || question.type === "zh-en-choice" || !asking) {
+    secondaryParts.push(`<p class="meaning">${esc(word.meaning)}</p>`);
   }
-  if (round.phase === "feedback") {
-    body += fxHtml(round.lastCorrect);
-    body += `<div class="feedback ${round.lastCorrect ? "ok" : "no"}">${round.lastCorrect ? "对了" : "这次不对"}</div>`;
-    if (!showMeaning) body += `<p class="meaning">${esc(word.meaning)}</p>`;
-    body += compareHtml(question, word);
-    body += `<p class="fine">${esc(round.bookNote || "")}</p>`;
-  }
-  if (question.choices && round.phase === "ask") {
-    body += `<div class="choices">${question.choices.map((choice, index) => `<button type="button" class="choice" data-action="choose" data-index="${index}">${esc(choice)}</button>`).join("")}</div>`;
-  }
-  if (question.choices && round.phase === "feedback") {
+  if (spelling) secondaryParts.push(hintLine(word, question.hint));
+  const secondary = secondaryParts.join("");
+  let answerArea = "";
+  if (question.choices) {
     const right = correctChoice(question, word);
-    body += `<div class="choices">${question.choices.map((choice) => {
-      const good = choice === right;
-      const bad = !round.lastCorrect && choice === round.lastAnswer;
-      return `<div class="choice ${good ? "good" : ""} ${bad ? "bad" : ""}">${esc(choice)}</div>`;
+    answerArea = `<div class="choices">${question.choices.map((choice, index) => {
+      const good = !asking && choice === right;
+      const bad = !asking && !round.lastCorrect && choice === round.lastAnswer;
+      const tag = asking ? "button" : "div";
+      const action = asking ? ` type="button" data-action="choose" data-index="${index}"` : "";
+      return `<${tag} class="choice${good ? " good" : ""}${bad ? " bad" : ""}"${action}>${esc(choice)}</${tag}>`;
     }).join("")}</div>`;
+  } else if (spelling) {
+    const tone = asking ? "" : (round.lastCorrect ? " good" : " bad");
+    answerArea = `<div class="spell-field${tone}">${renderSlots(word, question)}
+      <input id="spell-input" class="spell-input" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="拼写" value="${esc(round.letters || "")}" ${asking ? "" : "disabled"}></div>`;
   }
-  const askButtons = [];
-  if (round.phase === "ask" && (listen || question.type === "en-zh" || question.type === "zh-en-choice")) {
-    askButtons.push(`<button type="button" class="secondary" data-action="replay">播放</button>`);
-  }
-  if (round.phase === "ask" && spelling) {
-    askButtons.push(`<button type="button" class="primary" data-action="submit-typed">提交</button>`);
-  }
+  const canReplay = listen || question.type === "en-zh" || question.type === "zh-en-choice";
   const finished = round.index + 1 >= round.questions.length;
-  const actions = round.phase === "ask"
-    ? askButtons.join("")
-    : `<button type="button" class="primary" data-action="next">${finished ? "查看成绩" : "下一题"}</button>`;
+  const primaryLabel = asking && spelling ? "提交" : (finished && !asking ? "查看成绩" : "下一题");
+  const primaryAction = asking && spelling ? "submit-typed" : "next";
+  const primaryDisabled = asking && !spelling ? "disabled" : "";
   const clockText = round.mode === "consolidate"
     ? "巩固"
     : `${round.deadline ? clock(round.deadline - Date.now()) : "不限时"}${round.deadline ? limit : ""}`;
@@ -524,16 +477,21 @@ function renderQuestion() {
       <div><h1 class="page-title">${esc(typeLabel)}</h1>${round.mode === question.type ? "" : `<div class="fine">${esc(roundLabel)}</div>`}</div>
       <div class="top-actions"><span class="timer" id="timer">${clockText}</span>${themeButton()}</div>
     </header>
-    <section class="panel">
+    <section class="panel practice">
       <p class="fine">${progressText}</p>
       <div class="progress-line"><span style="width:${progressWidth}%"></span></div>
-      ${body}
-      <p class="fine" id="play-status">${esc(playStatus)}</p>
-      <div class="bar">${actions}</div>
+      <div class="prompt-slot">${prompt}</div>
+      <div class="secondary-slot">${secondary}</div>
+      <div class="answer-slot">${answerArea}</div>
+      <p class="fine play-status" id="play-status">${esc(playStatus)}</p>
+      <div class="bar practice-bar">
+        <button type="button" class="secondary${canReplay ? "" : " slot-hidden"}" data-action="replay" tabindex="${canReplay ? "0" : "-1"}">播放</button>
+        <button type="button" class="primary" data-action="${primaryAction}" ${primaryDisabled}>${primaryLabel}</button>
+      </div>
     </section>`;
 }
 
-function renderResult(result, options = {}) {
+function renderResult(result) {
   const missed = Array.isArray(result.missed)
     ? (result.missed.length
       ? result.missed.map((item) => `<li><strong>${esc(item.word || "未记录")}</strong> <span class="ipa">${esc(item.ipa || "")}</span><br>${esc(item.meaning || "释义未记录")}</li>`).join("")
@@ -541,9 +499,7 @@ function renderResult(result, options = {}) {
     : `<li>这轮没有留下错词明细。</li>`;
   const limit = result.minutes ? ` / ${result.minutes}:00` : "";
   const seconds = Number.isFinite(Number(result.seconds)) ? formatSeconds(Number(result.seconds)) : "未记录";
-  const header = options.fromHistory
-    ? `<header class="top"><button type="button" class="text-btn" data-action="close-record">返回记录</button><h1 class="page-title">这一轮</h1><div class="top-actions">${themeButton()}</div></header>`
-    : backHeader("这一轮");
+  const header = backHeader("这一轮");
   const passedText = result.passed == null ? "未记录" : (result.passed ? "通过" : "未通过");
   return `
     ${header}
@@ -570,10 +526,8 @@ function renderResult(result, options = {}) {
     </article>
     <div class="bar wrap">
       ${Array.isArray(result.missed) && result.missed.length ? `<button type="button" class="primary" data-action="consolidate">巩固本轮错词</button>` : ""}
-      ${options.fromHistory
-        ? `<button type="button" class="secondary" data-action="close-record">返回记录</button>`
-        : `<button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
-      <button type="button" class="primary" data-action="again">再来一轮</button>`}
+      <button type="button" class="secondary" data-action="go" data-href="#/">回首页</button>
+      <button type="button" class="primary" data-action="again">再来一轮</button>
     </div>`;
 }
 
@@ -582,6 +536,11 @@ function practiceHeader(title) {
 }
 
 function afterRender() {
+  const spell = document.getElementById("spell-input");
+  if (spell && !spell.disabled) {
+    spell.focus({ preventScroll: true });
+    document.querySelector(".practice-bar")?.scrollIntoView({ block: "nearest" });
+  }
   const input = document.getElementById("answer");
   if (input) input.focus();
   const route = location.hash;
@@ -607,9 +566,6 @@ function afterRender() {
       const node = document.getElementById("play-status");
       if (node) node.textContent = playStatus;
     });
-  }
-  if (round && round.phase === "feedback") {
-    window.setTimeout(() => document.querySelector(".fx")?.remove(), 1000);
   }
 }
 
@@ -693,17 +649,6 @@ function currentSpelling() {
   const question = round.questions[round.index];
   const word = findWord(question.wordId);
   return assembleAnswer(presentSlots(word, question.hint), round.letters || "");
-}
-
-function pushLetter(letter) {
-  const question = round.questions[round.index];
-  if (!question || !SPELL_TYPES.has(question.type) || round.phase !== "ask") return;
-  const word = findWord(question.wordId);
-  const open = presentSlots(word, question.hint).filter((slot) => slot.kind === "letter").length;
-  if (letter === "back") round.letters = (round.letters || "").slice(0, -1);
-  else if ((round.letters || "").length < open) round.letters = `${round.letters || ""}${letter}`;
-  saveRound();
-  render();
 }
 
 function beginQuiz() {
@@ -884,18 +829,8 @@ app.addEventListener("click", (event) => {
     gradeCurrent(choice);
   } else if (action === "submit-typed") {
     gradeCurrent(currentSpelling());
-  } else if (action === "key") {
-    pushLetter(target.dataset.key);
-  } else if (action === "open-record") {
-    const id = target.dataset.id;
-    reviewResult = state.history.find((item, index) => (item.id || String(index)) === id) || null;
-    render();
-  } else if (action === "close-record") {
-    reviewResult = null;
-    render();
   } else if (action === "consolidate") {
-    const missed = (reviewResult || round?.result)?.missed || [];
-    startConsolidation(missed.map((item) => item.id));
+    startConsolidation((round?.result?.missed || []).map((item) => item.id));
   } else if (action === "next") {
     if (round.index + 1 >= round.questions.length) finish(false);
     else {
@@ -968,7 +903,30 @@ app.addEventListener("change", (event) => {
   }
 });
 
+function syncSpellInput(input) {
+  if (!round || round.phase !== "ask") return;
+  const question = round.questions[round.index];
+  const word = findWord(question.wordId);
+  const open = openLetterCount(word, question);
+  const letters = input.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, open);
+  if (input.value !== letters) {
+    input.value = letters;
+    input.setSelectionRange(letters.length, letters.length);
+  }
+  round.letters = letters;
+  document.querySelectorAll("[data-blank]").forEach((node, index) => {
+    const char = letters[index] || "";
+    node.textContent = char || " ";
+    node.classList.toggle("filled", Boolean(char));
+  });
+  saveRound();
+}
+
 app.addEventListener("input", (event) => {
+  if (event.target.id === "spell-input") {
+    syncSpellInput(event.target);
+    return;
+  }
   if (event.target.id === "credit-filter" && credits) {
     const query = event.target.value.trim().toLowerCase();
     const human = credits.files.filter((row) => row.kind === "human" && (!query || `${row.word} ${row.author} ${row.license}`.toLowerCase().includes(query)));
@@ -980,19 +938,11 @@ app.addEventListener("input", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (!round || round.phase !== "ask") return;
+  if (event.key !== "Enter" || !round || round.phase !== "ask") return;
   const type = round.questions[round.index]?.type;
   if (!SPELL_TYPES.has(type)) return;
-  if (event.key === "Enter") {
-    event.preventDefault();
-    gradeCurrent(currentSpelling());
-  } else if (event.key === "Backspace") {
-    event.preventDefault();
-    pushLetter("back");
-  } else if (/^[a-z]$/i.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
-    event.preventDefault();
-    pushLetter(event.key.toLowerCase());
-  }
+  event.preventDefault();
+  gradeCurrent(currentSpelling());
 });
 
 function previewImport(text) {
