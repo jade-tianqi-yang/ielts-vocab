@@ -3,6 +3,7 @@ import test from "node:test";
 import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
 import { applyAnswer, buildRound, requeue, selectRoundWords } from "../js/engine/session.js";
+import { cueDuration, scheduleCue } from "../js/engine/sound.js";
 import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
 import { migrateSettings, practiceSummary } from "../js/engine/store.js";
 
@@ -191,4 +192,51 @@ test("a wrong-word round uses only the wrong book", () => {
     rng: () => 0.2,
   });
   assert.deepEqual(questions.map((question) => question.wordId), ["b"]);
+});
+
+const SOUND_LIMIT = {
+  tap: 0.08,
+  correct: 0.6,
+  wrong: 0.6,
+  start: 0.6,
+  pass: 0.6,
+  fail: 0.6,
+};
+
+function audibleEnd(buffer, db = -60) {
+  const data = buffer.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < data.length; i += 1) peak = Math.max(peak, Math.abs(data[i]));
+  const thresh = peak * 10 ** (db / 20);
+  let last = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    if (Math.abs(data[i]) > thresh) last = i;
+  }
+  return { seconds: last / buffer.sampleRate, peak };
+}
+
+test("sound cues are silent by their limits, including the reverb tail", async (t) => {
+  for (const [name, limit] of Object.entries(SOUND_LIMIT)) {
+    assert.ok(cueDuration(name) > 0 && cueDuration(name) <= limit, `${name} duration ${cueDuration(name)}`);
+  }
+  let OfflineAudioContext;
+  try {
+    ({ OfflineAudioContext } = await import("node-web-audio-api"));
+  } catch (error) {
+    t.skip(`OfflineAudioContext is not installed (${error.code || error.message})`);
+    return;
+  }
+  for (const rate of [44100, 48000]) {
+    for (const [name, limit] of Object.entries(SOUND_LIMIT)) {
+      const ctx = new OfflineAudioContext(1, rate * 2, rate);
+      const declared = scheduleCue(ctx, name);
+      const rendered = await ctx.startRendering();
+      const { seconds, peak } = audibleEnd(rendered);
+      assert.ok(peak > 0.001, `${name} produced no signal`);
+      assert.ok(seconds <= limit, `${name} at ${rate} Hz lasts ${seconds.toFixed(3)}s, limit ${limit}s`);
+      assert.equal(declared, cueDuration(name));
+      assert.ok(declared + 0.001 >= seconds, `${name} wait ${declared}s ends before the tail at ${seconds.toFixed(3)}s`);
+      assert.ok(declared - seconds < 0.02, `${name} wait ${declared}s is longer than the ${seconds.toFixed(3)}s tail`);
+    }
+  }
 });

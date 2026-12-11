@@ -13,6 +13,11 @@ export function stopAudio() {
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }
 
+export function isWordPlaying() {
+  if (currentAudio && !currentAudio.paused && !currentAudio.ended) return true;
+  return typeof speechSynthesis !== "undefined" && speechSynthesis.speaking;
+}
+
 export function bundledUrl(word, settings) {
   const rel = settings.voice === "tts" ? word.audioTts : word.audio;
   if (!rel) return "";

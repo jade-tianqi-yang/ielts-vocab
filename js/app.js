@@ -1,4 +1,4 @@
-import { speakWord } from "./engine/audio.js";
+import { isWordPlaying, speakWord, stopAudio } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
 import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
@@ -31,6 +31,7 @@ let importPreview = null;
 let importDraft = "";
 let playStatus = "";
 let timerId = 0;
+let speakTimer = 0;
 
 const THEME_KEY = "librelex.theme";
 const app = document.querySelector("#app");
@@ -412,7 +413,7 @@ function renderSlots(word, question) {
       index += 1;
       return `<span class="slot${char ? " filled" : ""}" data-blank>${esc(char) || " "}</span>`;
     }).join("");
-    return `<span class="slot-word">${cells}</span>`;
+    return `<span class="slot-word" style="--n:${group.length}">${cells}</span>`;
   }).join("");
   return `<div class="slots" aria-hidden="true">${groups}</div>`;
 }
@@ -558,6 +559,30 @@ function practiceHeader(title) {
   return `<header class="top"><button type="button" class="text-btn" data-action="abandon">结束</button><h1 class="page-title">${esc(title)}</h1><div class="top-actions"><span class="fine">${round.questions.length} 词</span>${themeButton()}</div></header>`;
 }
 
+function queueSpeech(word, delay, { skipIfPlaying = false, failure = "没有播放出来，点「播放」再试一次" } = {}) {
+  window.clearTimeout(speakTimer);
+  const token = round ? `${round.phase}:${round.index}` : "";
+  speakTimer = window.setTimeout(() => {
+    speakTimer = 0;
+    if (!round || `${round.phase}:${round.index}` !== token) return;
+    if (skipIfPlaying && isWordPlaying()) return;
+    playStatus = "正在播放…";
+    const status = document.getElementById("play-status");
+    if (status) status.textContent = playStatus;
+    speakWord(word, state.settings).then((result) => {
+      if (!round || `${round.phase}:${round.index}` !== token) return;
+      playStatus = result.via === "device" ? "正在用设备语音播放" : "";
+      const node = document.getElementById("play-status");
+      if (node) node.textContent = playStatus;
+    }).catch(() => {
+      if (!round || `${round.phase}:${round.index}` !== token) return;
+      playStatus = failure;
+      const node = document.getElementById("play-status");
+      if (node) node.textContent = playStatus;
+    });
+  }, Math.max(0, delay));
+}
+
 function afterRender() {
   const spell = document.getElementById("spell-input");
   if (spell && !spell.disabled && document.activeElement !== spell) {
@@ -573,25 +598,11 @@ function afterRender() {
   const token = round ? `${round.phase}:${round.index}` : "";
   if (route === "#/practice" && round && (round.phase === "study" || autoAsk || autoFeedback) && round.spokenToken !== token) {
     round.spokenToken = token;
+    stopAudio();
     const word = round.phase === "study"
       ? findWord(round.questions[round.studyIndex].wordId)
       : findWord(question.wordId);
-    const wait = waitForSound();
-    window.setTimeout(() => {
-      if (!round || `${round.phase}:${round.index}` !== token) return;
-      playStatus = "正在播放…";
-      const status = document.getElementById("play-status");
-      if (status) status.textContent = playStatus;
-      speakWord(word, state.settings).then((result) => {
-        playStatus = result.via === "device" ? "正在用设备语音播放" : "";
-        const node = document.getElementById("play-status");
-        if (node) node.textContent = playStatus;
-      }).catch(() => {
-        playStatus = "没有播放出来，点「播放」再试一次";
-        const node = document.getElementById("play-status");
-        if (node) node.textContent = playStatus;
-      });
-    }, wait);
+    queueSpeech(word, waitForSound(), { skipIfPlaying: true });
   }
 }
 
@@ -882,13 +893,7 @@ app.addEventListener("click", (event) => {
     const word = round.phase === "study"
       ? findWord(round.questions[round.studyIndex].wordId)
       : findWord(round.questions[round.index].wordId);
-    playStatus = "正在播放…";
-    const node = document.getElementById("play-status");
-    if (node) node.textContent = playStatus;
-    speakWord(word, state.settings).catch(() => {
-      const status = document.getElementById("play-status");
-      if (status) status.textContent = "没有播放出来";
-    });
+    queueSpeech(word, waitForSound(), { failure: "没有播放出来" });
   } else if (action === "abandon") {
     round = null;
     saveRound();

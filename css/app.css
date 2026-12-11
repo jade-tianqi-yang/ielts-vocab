@@ -441,17 +441,43 @@ textarea.answer { min-height: 140px; resize: vertical; }
   .summary span { font-size: 0.68rem; }
 }
 
-.slots { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 1.35rem; row-gap: 0.85rem; margin: 0; }
-.slot-word { display: inline-flex; flex-wrap: nowrap; align-items: flex-end; max-width: 100%; gap: 3px; }
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 1.35rem;
+  row-gap: 0.85rem;
+  margin: 0;
+  container-type: inline-size;
+}
+.slot-word {
+  --n: 1;
+  --slot: 28px;
+  --gap: 3px;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  max-width: 100%;
+  gap: var(--gap);
+  width: calc(var(--n) * var(--slot) + (var(--n) - 1) * var(--gap));
+}
+@supports (width: 1cqi) {
+  .slot-word {
+    --gaps: max(var(--n) - 1, 1);
+    --slot: clamp(18px, calc((100cqi - (var(--n) - 1) * 3px) / var(--n)), 28px);
+    --gap: clamp(0px, calc((100cqi - var(--n) * var(--slot)) / var(--gaps)), 3px);
+  }
+}
 .slot, .slot-mark, .slot.fixed {
-  flex: 0 1 auto;
-  width: clamp(0.42em, 2.1vw, 0.78em);
-  min-width: 0;
-  min-height: 1.5em;
+  flex: 0 0 var(--slot);
+  width: var(--slot);
+  min-width: 18px;
+  min-height: 1.45em;
   border-bottom: 2px solid var(--ink);
   text-align: center;
-  font-size: 1.6rem;
+  font-size: min(1.6rem, calc(var(--slot) * 0.92));
   line-height: 1.2;
+  overflow: hidden;
 }
 .slot:not(.filled):not(.fixed) { color: transparent; }
 .slot-mark, .slot.fixed { border-bottom-color: transparent; color: var(--muted); }

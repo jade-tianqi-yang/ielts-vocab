@@ -1,11 +1,65 @@
 // Short Web Audio cues. Nothing is loaded from the network.
-// A tiny delay loop stands in for a light reverb so the tones feel airy.
+// A short delay loop adds a little air. The tap is dry, so it is silent
+// by 0.08s. Every other cue, including its tail, is silent by 0.6s.
+// Pronunciation waits for cueDuration, the measured audible length
+// (last sample above -60 dB of the peak) plus 2ms.
 
 const KEY = "librelex.sound";
 
+const REVERB = { delay: 0.09, feedback: 0.22, send: 0.32, lowpass: 2800 };
+
+// Audible length to -60 dB of the peak, from a Chromium OfflineAudioContext
+// render (the longer of 44100 Hz and 48000 Hz), plus 2ms so playback waits
+// out the whole tail. node-web-audio-api measures a few milliseconds shorter.
+const DURATION = {
+  tap: 0.05,
+  correct: 0.497,
+  wrong: 0.424,
+  start: 0.501,
+  pass: 0.519,
+  fail: 0.495,
+};
+
+const CUES = {
+  tap: {
+    wet: false,
+    notes: [{ freq: 920, to: 1240, dur: 0.055, type: "triangle", gain: 0.045 }],
+  },
+  correct: {
+    wet: true,
+    notes: [
+      { freq: 620, to: 980, dur: 0.26, gain: 0.09 },
+      { freq: 980, to: 1480, dur: 0.28, type: "triangle", gain: 0.05, delay: 0.07 },
+    ],
+  },
+  wrong: {
+    wet: true,
+    notes: [{ freq: 220, to: 140, dur: 0.3, type: "sine", gain: 0.06 }],
+  },
+  start: {
+    wet: true,
+    notes: [
+      { freq: 392, to: 784, dur: 0.3, type: "triangle", gain: 0.07 },
+      { freq: 784, to: 1175, dur: 0.24, gain: 0.04, delay: 0.08 },
+    ],
+  },
+  pass: {
+    wet: true,
+    notes: [
+      { freq: 523, to: 784, dur: 0.26, gain: 0.08 },
+      { freq: 784, to: 1175, dur: 0.3, type: "triangle", gain: 0.06, delay: 0.09 },
+    ],
+  },
+  fail: {
+    wet: true,
+    notes: [
+      { freq: 311, to: 196, dur: 0.32, type: "sine", gain: 0.055 },
+      { freq: 196, to: 146, dur: 0.26, type: "triangle", gain: 0.03, delay: 0.07 },
+    ],
+  },
+};
+
 let ctx = null;
-let master = null;
-let send = null;
 let busyUntil = 0;
 
 export function soundEnabled() {
@@ -21,6 +75,10 @@ export function unlockSound() {
   if (audio && audio.state === "suspended") audio.resume();
 }
 
+export function cueDuration(name) {
+  return DURATION[name] || 0;
+}
+
 export function waitForSound() {
   return Math.max(0, busyUntil - performance.now());
 }
@@ -28,25 +86,7 @@ export function waitForSound() {
 function context() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return null;
-  if (ctx) return ctx;
-  ctx = new AudioCtx();
-  master = ctx.createGain();
-  master.gain.value = 0.2;
-  const delay = ctx.createDelay();
-  delay.delayTime.value = 0.09;
-  const feedback = ctx.createGain();
-  feedback.gain.value = 0.22;
-  const tone = ctx.createBiquadFilter();
-  tone.type = "lowpass";
-  tone.frequency.value = 2800;
-  send = ctx.createGain();
-  send.gain.value = 0.32;
-  send.connect(delay);
-  delay.connect(tone);
-  tone.connect(feedback);
-  feedback.connect(delay);
-  delay.connect(master);
-  master.connect(ctx.destination);
+  if (!ctx) ctx = new AudioCtx();
   return ctx;
 }
 
@@ -54,21 +94,53 @@ function markBusy(seconds) {
   busyUntil = Math.max(busyUntil, performance.now() + seconds * 1000);
 }
 
-function voice(audio, { freq, to, dur, type = "sine", gain = 0.1, delay = 0 }) {
+function wireReverb(audio, master) {
+  const delay = audio.createDelay(1);
+  delay.delayTime.value = REVERB.delay;
+  const feedback = audio.createGain();
+  feedback.gain.value = REVERB.feedback;
+  const tone = audio.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = REVERB.lowpass;
+  const send = audio.createGain();
+  send.gain.value = REVERB.send;
+  send.connect(delay);
+  delay.connect(master);
+  delay.connect(tone);
+  tone.connect(feedback);
+  feedback.connect(delay);
+  return send;
+}
+
+function voice(audio, master, send, { freq, to, dur, type = "sine", gain = 0.1, delay = 0 }) {
   const start = audio.currentTime + delay;
+  const attack = Math.min(0.016, dur * 0.32);
+  const floor = Math.max(1e-5, gain * 0.0002);
   const osc = audio.createOscillator();
   const amp = audio.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(Math.max(40, freq), start);
-  if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), start + dur);
-  amp.gain.setValueAtTime(0.0001, start);
-  amp.gain.exponentialRampToValueAtTime(gain, start + Math.min(0.03, dur * 0.35));
-  amp.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  if (to && to !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), start + dur);
+  amp.gain.setValueAtTime(floor, start);
+  amp.gain.exponentialRampToValueAtTime(gain, start + attack);
+  amp.gain.exponentialRampToValueAtTime(floor, start + dur);
   osc.connect(amp);
   amp.connect(master);
-  amp.connect(send);
+  if (send) amp.connect(send);
   osc.start(start);
-  osc.stop(start + dur + 0.02);
+  osc.stop(start + dur + 0.006);
+}
+
+// Schedule one cue on any AudioContext, including OfflineAudioContext.
+export function scheduleCue(audio, name) {
+  const spec = CUES[name];
+  if (!spec) return 0;
+  const master = audio.createGain();
+  master.gain.value = 0.2;
+  master.connect(audio.destination);
+  const send = spec.wet ? wireReverb(audio, master) : null;
+  for (const note of spec.notes) voice(audio, master, send, note);
+  return cueDuration(name);
 }
 
 export function playSound(name) {
@@ -76,39 +148,7 @@ export function playSound(name) {
   const audio = context();
   if (!audio) return 0;
   if (audio.state === "suspended") audio.resume();
-  if (name === "tap") {
-    voice(audio, { freq: 920, to: 1240, dur: 0.07, type: "triangle", gain: 0.045 });
-    markBusy(0.08);
-    return 0.08;
-  }
-  if (name === "correct") {
-    voice(audio, { freq: 620, to: 980, dur: 0.32, gain: 0.09 });
-    voice(audio, { freq: 980, to: 1480, dur: 0.42, type: "triangle", gain: 0.05, delay: 0.08 });
-    markBusy(0.5);
-    return 0.5;
-  }
-  if (name === "wrong") {
-    voice(audio, { freq: 220, to: 140, dur: 0.38, type: "sine", gain: 0.06 });
-    markBusy(0.4);
-    return 0.4;
-  }
-  if (name === "start") {
-    voice(audio, { freq: 392, to: 784, dur: 0.45, type: "triangle", gain: 0.07 });
-    voice(audio, { freq: 784, to: 1175, dur: 0.36, gain: 0.04, delay: 0.1 });
-    markBusy(0.5);
-    return 0.5;
-  }
-  if (name === "pass") {
-    voice(audio, { freq: 523, to: 784, dur: 0.34, gain: 0.08 });
-    voice(audio, { freq: 784, to: 1175, dur: 0.46, type: "triangle", gain: 0.06, delay: 0.12 });
-    markBusy(0.58);
-    return 0.58;
-  }
-  if (name === "fail") {
-    voice(audio, { freq: 311, to: 196, dur: 0.48, type: "sine", gain: 0.055 });
-    voice(audio, { freq: 196, to: 146, dur: 0.4, type: "triangle", gain: 0.03, delay: 0.08 });
-    markBusy(0.55);
-    return 0.55;
-  }
-  return 0;
+  const seconds = scheduleCue(audio, name);
+  markBusy(seconds);
+  return seconds;
 }
