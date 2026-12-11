@@ -32,6 +32,7 @@ let importDraft = "";
 let playStatus = "";
 let timerId = 0;
 let speakTimer = 0;
+let speakQueued = false;
 
 const THEME_KEY = "librelex.theme";
 const app = document.querySelector("#app");
@@ -405,7 +406,9 @@ function renderSlots(word, question) {
     }
     words[words.length - 1].push(slot);
   }
-  const groups = words.filter((group) => group.length).map((group) => {
+  const groups = words.filter((group) => group.length);
+  const letterCount = groups.reduce((sum, group) => sum + group.length, 0);
+  const html = groups.map((group) => {
     const cells = group.map((slot) => {
       if (slot.kind === "mark") return `<span class="slot-mark">${esc(slot.char)}</span>`;
       if (slot.kind === "fixed") return `<span class="slot fixed">${esc(slot.char)}</span>`;
@@ -415,7 +418,8 @@ function renderSlots(word, question) {
     }).join("");
     return `<span class="slot-word" style="--n:${group.length}">${cells}</span>`;
   }).join("");
-  return `<div class="slots" aria-hidden="true">${groups}</div>`;
+  const letterGaps = Math.max(0, letterCount - groups.length);
+  return `<div class="slot-measure" style="--n:${letterCount};--words:${groups.length};--letter-gaps:${letterGaps}"><div class="slots" aria-hidden="true">${html}</div></div>`;
 }
 
 function hintLine(word, hint) {
@@ -561,9 +565,11 @@ function practiceHeader(title) {
 
 function queueSpeech(word, delay, { skipIfPlaying = false, failure = "没有播放出来，点「播放」再试一次" } = {}) {
   window.clearTimeout(speakTimer);
+  speakQueued = true;
   const token = round ? `${round.phase}:${round.index}` : "";
   speakTimer = window.setTimeout(() => {
     speakTimer = 0;
+    speakQueued = false;
     if (!round || `${round.phase}:${round.index}` !== token) return;
     if (skipIfPlaying && isWordPlaying()) return;
     playStatus = "正在播放…";
@@ -890,10 +896,14 @@ app.addEventListener("click", (event) => {
       render();
     }
   } else if (action === "replay") {
-    const word = round.phase === "study"
-      ? findWord(round.questions[round.studyIndex].wordId)
-      : findWord(round.questions[round.index].wordId);
-    queueSpeech(word, waitForSound(), { failure: "没有播放出来" });
+    // A tap while the automatic pronunciation is still waiting out the cue
+    // leaves that play queued, so the word is spoken once.
+    if (!speakQueued) {
+      const word = round.phase === "study"
+        ? findWord(round.questions[round.studyIndex].wordId)
+        : findWord(round.questions[round.index].wordId);
+      queueSpeech(word, waitForSound(), { failure: "没有播放出来" });
+    }
   } else if (action === "abandon") {
     round = null;
     saveRound();

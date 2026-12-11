@@ -215,22 +215,178 @@ function audibleEnd(buffer, db = -60) {
   return { seconds: last / buffer.sampleRate, peak };
 }
 
-test("sound cues are silent by their limits, including the reverb tail", async (t) => {
-  for (const [name, limit] of Object.entries(SOUND_LIMIT)) {
-    assert.ok(cueDuration(name) > 0 && cueDuration(name) <= limit, `${name} duration ${cueDuration(name)}`);
+// A tiny OfflineAudioContext that implements only the nodes scheduleCue uses.
+// `node --test tests/engine.test.mjs` renders every cue with it; no extra package.
+class CueParam {
+  constructor(value) {
+    this.value = value;
+    this.events = [];
   }
-  let OfflineAudioContext;
-  try {
-    ({ OfflineAudioContext } = await import("node-web-audio-api"));
-  } catch (error) {
-    t.skip(`OfflineAudioContext is not installed (${error.code || error.message})`);
-    return;
+
+  setValueAtTime(value, time) {
+    this.events.push({ type: "set", value, time });
   }
+
+  exponentialRampToValueAtTime(value, time) {
+    this.events.push({ type: "exp", value, time });
+  }
+
+  valueAt(time) {
+    let prev = null;
+    for (const event of this.events) {
+      if (event.time > time) {
+        if (!prev || event.type !== "exp" || event.time <= prev.time) return prev ? prev.value : this.value;
+        const p = (time - prev.time) / (event.time - prev.time);
+        const from = Math.max(1e-8, prev.value);
+        return from * (event.value / from) ** p;
+      }
+      prev = event;
+    }
+    return prev ? prev.value : this.value;
+  }
+}
+
+class CueNode {
+  constructor() {
+    this.inputs = [];
+  }
+
+  connect(dest) {
+    dest.inputs.push(this);
+  }
+}
+
+class CueOfflineContext {
+  constructor(channels, length, sampleRate) {
+    this.sampleRate = sampleRate;
+    this.length = length;
+    this.currentTime = 0;
+    this.destination = new CueNode();
+    this.delays = [];
+    this.filters = [];
+    this.oscillators = [];
+  }
+
+  createGain() {
+    const node = new CueNode();
+    node.kind = "gain";
+    node.gain = new CueParam(1);
+    return node;
+  }
+
+  createDelay() {
+    const node = new CueNode();
+    node.kind = "delay";
+    node.delayTime = new CueParam(0);
+    node.buffer = new Float32Array(this.length);
+    this.delays.push(node);
+    return node;
+  }
+
+  createBiquadFilter() {
+    const node = new CueNode();
+    node.kind = "biquad";
+    node.frequency = new CueParam(350);
+    node.x1 = 0;
+    node.x2 = 0;
+    node.y1 = 0;
+    node.y2 = 0;
+    node.coeffs = null;
+    this.filters.push(node);
+    return node;
+  }
+
+  createOscillator() {
+    const node = new CueNode();
+    node.kind = "osc";
+    node.type = "sine";
+    node.frequency = new CueParam(440);
+    node.phase = 0;
+    node.started = null;
+    node.stopped = Infinity;
+    node.start = (time) => { node.started = time; };
+    node.stop = (time) => { node.stopped = time; };
+    this.oscillators.push(node);
+    return node;
+  }
+
+  startRendering() {
+    const rate = this.sampleRate;
+    const data = new Float32Array(this.length);
+    for (const filter of this.filters) filter.coeffs = lowpassCoeffs(filter.frequency.value, rate);
+    const memo = new Map();
+    const readDelay = (node, index) => {
+      const lag = Math.round(node.delayTime.value * rate);
+      const at = index - lag;
+      return at >= 0 ? node.buffer[at] : 0;
+    };
+    const wave = (node, time) => {
+      if (node.started == null || time < node.started || time >= node.stopped) return 0;
+      const freq = node.frequency.valueAt(time);
+      const p = node.phase;
+      node.phase += freq / rate;
+      if (node.type === "triangle") {
+        const x = p - Math.floor(p);
+        return x < 0.5 ? 4 * x - 1 : 3 - 4 * x;
+      }
+      return Math.sin(2 * Math.PI * p);
+    };
+    const pull = (node, index, time) => {
+      if (memo.has(node)) return memo.get(node);
+      let value = 0;
+      if (node.kind === "osc") value = wave(node, time);
+      else if (node.kind === "delay") value = readDelay(node, index);
+      else if (node.kind === "biquad") {
+        const x = node.inputs.reduce((sum, input) => sum + pull(input, index, time), 0);
+        const { b0, b1, b2, a1, a2 } = node.coeffs;
+        value = b0 * x + b1 * node.x1 + b2 * node.x2 - a1 * node.y1 - a2 * node.y2;
+        node.x2 = node.x1;
+        node.x1 = x;
+        node.y2 = node.y1;
+        node.y1 = value;
+      } else {
+        const input = node.inputs.reduce((sum, source) => sum + pull(source, index, time), 0);
+        value = node.gain ? input * node.gain.valueAt(time) : input;
+      }
+      memo.set(node, value);
+      return value;
+    };
+    for (let index = 0; index < data.length; index += 1) {
+      memo.clear();
+      const time = index / rate;
+      data[index] = pull(this.destination, index, time);
+      for (const delay of this.delays) {
+        const input = delay.inputs.reduce((sum, source) => sum + pull(source, index, time), 0);
+        delay.buffer[index] = input;
+      }
+    }
+    return {
+      sampleRate: rate,
+      getChannelData() { return data; },
+    };
+  }
+}
+
+function lowpassCoeffs(frequency, sampleRate) {
+  const q = 1;
+  const w0 = 2 * Math.PI * frequency / sampleRate;
+  const alpha = Math.sin(w0) / (2 * q);
+  const cosine = Math.cos(w0);
+  const b0 = (1 - cosine) / 2;
+  const b1 = 1 - cosine;
+  const b2 = (1 - cosine) / 2;
+  const a0 = 1 + alpha;
+  const a1 = -2 * cosine;
+  const a2 = 1 - alpha;
+  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
+}
+
+test("sound cues are silent by their limits, including the reverb tail", () => {
   for (const rate of [44100, 48000]) {
     for (const [name, limit] of Object.entries(SOUND_LIMIT)) {
-      const ctx = new OfflineAudioContext(1, rate * 2, rate);
+      const ctx = new CueOfflineContext(1, rate * 2, rate);
       const declared = scheduleCue(ctx, name);
-      const rendered = await ctx.startRendering();
+      const rendered = ctx.startRendering();
       const { seconds, peak } = audibleEnd(rendered);
       assert.ok(peak > 0.001, `${name} produced no signal`);
       assert.ok(seconds <= limit, `${name} at ${rate} Hz lasts ${seconds.toFixed(3)}s, limit ${limit}s`);

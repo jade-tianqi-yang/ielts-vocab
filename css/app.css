@@ -441,6 +441,15 @@ textarea.answer { min-height: 140px; resize: vertical; }
   .summary span { font-size: 0.68rem; }
 }
 
+@property --fit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.slot-measure {
+  container: spell / inline-size;
+  --fit: calc((100cqi - var(--letter-gaps) * 3px - 1px) / (var(--n) + (var(--words) - 1) * 1.35rem / 28px));
+}
 .slots {
   display: flex;
   flex-wrap: wrap;
@@ -466,6 +475,13 @@ textarea.answer { min-height: 140px; resize: vertical; }
     --gaps: max(var(--n) - 1, 1);
     --slot: clamp(18px, calc((100cqi - (var(--n) - 1) * 3px) / var(--n)), 28px);
     --gap: clamp(0px, calc((100cqi - var(--n) * var(--slot)) / var(--gaps)), 3px);
+  }
+}
+@container spell style(--fit >= 22px) {
+  .slots { flex-wrap: nowrap; column-gap: max(16px, calc(min(28px, var(--fit)) * 1.35rem / 28px)); }
+  .slot-word {
+    --slot: min(28px, var(--fit));
+    --gap: 3px;
   }
 }
 .slot, .slot-mark, .slot.fixed {
