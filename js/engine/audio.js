@@ -3,9 +3,11 @@
 // Free Dictionary API for a UK recording, then the device's en-GB voice.
 
 let currentAudio = null;
+let playbackToken = 0;
+let wordPlaying = false;
 const DICT_KEY = "vocabtrainer.v1.dict";
 
-export function stopAudio() {
+function haltPlayback() {
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
@@ -13,9 +15,21 @@ export function stopAudio() {
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }
 
+export function stopAudio() {
+  playbackToken += 1;
+  wordPlaying = false;
+  haltPlayback();
+}
+
 export function isWordPlaying() {
-  if (currentAudio && !currentAudio.paused && !currentAudio.ended) return true;
-  return typeof speechSynthesis !== "undefined" && speechSynthesis.speaking;
+  if (wordPlaying) return true;
+  return Boolean(currentAudio && !currentAudio.paused && !currentAudio.ended);
+}
+
+export function practiceSpeechToken(round) {
+  if (!round) return "";
+  const place = round.phase === "study" ? (round.studyIndex ?? 0) : (round.index ?? 0);
+  return `${round.phase}:${place}`;
 }
 
 export function bundledUrl(word, settings) {
@@ -25,7 +39,7 @@ export function bundledUrl(word, settings) {
 }
 
 export function playUrl(url) {
-  stopAudio();
+  haltPlayback();
   const audio = new Audio(url);
   currentAudio = audio;
   return audio.play();
@@ -103,7 +117,17 @@ export function speakWithDevice(text) {
 }
 
 export async function speakWord(word, settings) {
-  stopAudio();
+  const token = ++playbackToken;
+  haltPlayback();
+  wordPlaying = true;
+  try {
+    return await speakWordNow(word, settings);
+  } finally {
+    if (token === playbackToken) wordPlaying = false;
+  }
+}
+
+async function speakWordNow(word, settings) {
   if (!word) return { via: "none" };
   if (word.origin !== "custom") {
     const url = bundledUrl(word, settings);

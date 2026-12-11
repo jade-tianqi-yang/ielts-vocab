@@ -1,7 +1,7 @@
 :root {
   --bg: #f4f5f7;
   --ink: #1d1d1f;
-  --muted: #6e6e73;
+  --muted: #54545a;
   --hair: #d8d8de;
   --cyan: #7eaea8;
   --lavender: #b7a8c9;
@@ -32,7 +32,7 @@
 html[data-theme="dark"] {
   --bg: #000000;
   --ink: #f5f5f7;
-  --muted: #a1a1a6;
+  --muted: #d2d2d6;
   --hair: #2c2c2e;
   --cyan: #8fb8b4;
   --lavender: #c4b4dc;
@@ -56,7 +56,8 @@ html[data-theme="dark"] {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); touch-action: manipulation; }
+html, body, #app, #app * { touch-action: manipulation; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); }
 body { background: var(--bg); }
 body::before {
   content: "";
@@ -65,10 +66,16 @@ body::before {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(42% 36% at 12% 18%, color-mix(in srgb, var(--mint) 42%, transparent), transparent 70%),
-    radial-gradient(38% 32% at 82% 8%, color-mix(in srgb, var(--lavender) 40%, transparent), transparent 72%),
-    radial-gradient(36% 30% at 70% 78%, color-mix(in srgb, #b7d4e8 36%, transparent), transparent 70%);
+    radial-gradient(42% 36% at 12% 18%, color-mix(in srgb, var(--mint) 28%, transparent), transparent 70%),
+    radial-gradient(38% 32% at 82% 8%, color-mix(in srgb, var(--lavender) 26%, transparent), transparent 72%),
+    radial-gradient(36% 30% at 70% 78%, color-mix(in srgb, #b7d4e8 22%, transparent), transparent 70%);
   animation: aurora-drift 22s ease-in-out infinite alternate;
+}
+html[data-theme="dark"] body::before {
+  background:
+    radial-gradient(42% 36% at 12% 18%, color-mix(in srgb, var(--mint) 16%, transparent), transparent 70%),
+    radial-gradient(38% 32% at 82% 8%, color-mix(in srgb, var(--lavender) 14%, transparent), transparent 72%),
+    radial-gradient(36% 30% at 70% 78%, color-mix(in srgb, #b7d4e8 12%, transparent), transparent 70%);
 }
 #app { position: relative; z-index: 1; }
 button, input, textarea { font: inherit; color: inherit; touch-action: manipulation; }
@@ -132,6 +139,8 @@ h2::after, .brand h1::after {
   padding: 0;
 }
 .theme-btn { color: var(--ink); }
+.theme-btn[aria-pressed="false"] { color: var(--muted); }
+.theme-btn[aria-pressed="true"] { color: var(--ink); }
 
 .panel { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 0 48px; border-radius: 0; }
 .row-actions { display: flex; gap: 18px; margin-bottom: 4px; }
@@ -257,6 +266,7 @@ html[data-theme="dark"] .modes .mode { background: color-mix(in srgb, var(--bg) 
 .note { color: var(--warn); margin-top: 12px; }
 .fine { color: var(--muted); font-size: 0.95rem; }
 .home-help, .check.home-help { font-size: 1rem; line-height: 1.45; }
+.home-caption { display: block; margin-top: 18px; }
 .home-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -441,15 +451,6 @@ textarea.answer { min-height: 140px; resize: vertical; }
   .summary span { font-size: 0.68rem; }
 }
 
-@property --fit {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-.slot-measure {
-  container: spell / inline-size;
-  --fit: calc((100cqi - var(--letter-gaps) * 3px - 1px) / (var(--n) + (var(--words) - 1) * 1.35rem / 28px));
-}
 .slots {
   display: flex;
   flex-wrap: wrap;
@@ -457,7 +458,6 @@ textarea.answer { min-height: 140px; resize: vertical; }
   column-gap: 1.35rem;
   row-gap: 0.85rem;
   margin: 0;
-  container-type: inline-size;
 }
 .slot-word {
   --n: 1;
@@ -469,20 +469,6 @@ textarea.answer { min-height: 140px; resize: vertical; }
   max-width: 100%;
   gap: var(--gap);
   width: calc(var(--n) * var(--slot) + (var(--n) - 1) * var(--gap));
-}
-@supports (width: 1cqi) {
-  .slot-word {
-    --gaps: max(var(--n) - 1, 1);
-    --slot: clamp(18px, calc((100cqi - (var(--n) - 1) * 3px) / var(--n)), 28px);
-    --gap: clamp(0px, calc((100cqi - var(--n) * var(--slot)) / var(--gaps)), 3px);
-  }
-}
-@container spell style(--fit >= 22px) {
-  .slots { flex-wrap: nowrap; column-gap: max(16px, calc(min(28px, var(--fit)) * 1.35rem / 28px)); }
-  .slot-word {
-    --slot: min(28px, var(--fit));
-    --gap: 3px;
-  }
 }
 .slot, .slot-mark, .slot.fixed {
   flex: 0 0 var(--slot);
@@ -521,7 +507,8 @@ textarea.answer { min-height: 140px; resize: vertical; }
 .compare i { font-style: normal; }
 .compare i.bad, .compare i.extra { color: var(--fail); text-decoration: underline; }
 .compare i.missing { color: var(--fail); }
-html.kb, html.kb body { overflow: hidden; height: 100%; }
+html.kb:has(.panel.practice),
+html.kb:has(.panel.practice) body { overflow: hidden; height: 100%; }
 html.kb #app.shell:has(.panel.practice) {
   position: fixed;
   top: var(--vv-top, 0px);

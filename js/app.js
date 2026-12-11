@@ -1,8 +1,8 @@
-import { isWordPlaying, speakWord, stopAudio } from "./engine/audio.js";
+import { isWordPlaying, practiceSpeechToken, speakWord, stopAudio } from "./engine/audio.js";
 import { formatPercent, isCorrect, isTranslationCorrect } from "./engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "./engine/import.js";
 import { applyAnswer, makeQuestion, questionType, requeue, selectRoundWords, shuffle } from "./engine/session.js";
-import { assembleAnswer, blankedExample, practiceHead, presentSlots } from "./engine/spell.js";
+import { assembleAnswer, blankedExample, practiceHead, presentSlots, slotLayout } from "./engine/spell.js";
 import { playSound, setSoundEnabled, soundEnabled, unlockSound, waitForSound } from "./engine/sound.js";
 import { applyImport, clampSettings, exportPayload, loadState, practiceSummary, pushHistory, saveState } from "./engine/store.js";
 
@@ -52,8 +52,7 @@ function themeButton() {
   const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   const next = theme === "dark" ? "浅色" : "深色";
   const soundOn = soundEnabled();
-  const soundLabel = soundOn ? "音效" : "静音";
-  return `<button type="button" class="theme-btn" data-action="sound" aria-pressed="${soundOn}" aria-label="${soundOn ? "关闭音效" : "打开音效"}">${soundLabel}</button><button type="button" class="theme-btn" data-action="theme" aria-label="切换为${next}">${next}</button>`;
+  return `<button type="button" class="theme-btn" data-action="sound" aria-pressed="${soundOn}" aria-label="音效">音效</button><button type="button" class="theme-btn" data-action="theme" aria-label="切换为${next}">${next}</button>`;
 }
 
 function syncKeyboardInset() {
@@ -62,7 +61,9 @@ function syncKeyboardInset() {
   const inset = Math.max(0, window.innerHeight - view.height - view.offsetTop);
   document.documentElement.style.setProperty("--vv-height", `${Math.round(view.height)}px`);
   document.documentElement.style.setProperty("--vv-top", `${Math.round(view.offsetTop)}px`);
-  document.documentElement.classList.toggle("kb", inset > 80);
+  const practice = location.hash === "#/practice" && Boolean(document.querySelector(".panel.practice"));
+  const zoomed = view.scale > 1.01;
+  document.documentElement.classList.toggle("kb", practice && !zoomed && inset > 80);
 }
 
 function esc(value) {
@@ -236,7 +237,7 @@ function renderHome() {
       <button type="button" data-action="go" data-href="#/import">导入词表</button>
       <button type="button" data-action="go" data-href="#/credits">发音来源</button>
     </nav>
-    <p class="fine home-help">成绩、错词和导入的词只保存在这台设备上。</p>`;
+    <p class="fine home-help home-caption">成绩、错词和导入的词只保存在这台设备上。</p>`;
 }
 
 function renderSettings() {
@@ -566,22 +567,22 @@ function practiceHeader(title) {
 function queueSpeech(word, delay, { skipIfPlaying = false, failure = "没有播放出来，点「播放」再试一次" } = {}) {
   window.clearTimeout(speakTimer);
   speakQueued = true;
-  const token = round ? `${round.phase}:${round.index}` : "";
+  const token = practiceSpeechToken(round);
   speakTimer = window.setTimeout(() => {
     speakTimer = 0;
     speakQueued = false;
-    if (!round || `${round.phase}:${round.index}` !== token) return;
+    if (!round || practiceSpeechToken(round) !== token) return;
     if (skipIfPlaying && isWordPlaying()) return;
     playStatus = "正在播放…";
     const status = document.getElementById("play-status");
     if (status) status.textContent = playStatus;
     speakWord(word, state.settings).then((result) => {
-      if (!round || `${round.phase}:${round.index}` !== token) return;
+      if (!round || practiceSpeechToken(round) !== token) return;
       playStatus = result.via === "device" ? "正在用设备语音播放" : "";
       const node = document.getElementById("play-status");
       if (node) node.textContent = playStatus;
     }).catch(() => {
-      if (!round || `${round.phase}:${round.index}` !== token) return;
+      if (!round || practiceSpeechToken(round) !== token) return;
       playStatus = failure;
       const node = document.getElementById("play-status");
       if (node) node.textContent = playStatus;
@@ -596,12 +597,14 @@ function afterRender() {
   }
   const input = document.getElementById("answer");
   if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+  fitSlots();
+  syncKeyboardInset();
   const route = location.hash;
   if (route === "#/credits" && !credits) loadCredits();
   const question = round && round.questions ? round.questions[round.index] : null;
   const autoAsk = round && round.phase === "ask" && question && (question.type === "dictation" || question.type === "listen-meaning");
   const autoFeedback = round && round.phase === "feedback" && question && CHOICE_TYPES.has(question.type);
-  const token = round ? `${round.phase}:${round.index}` : "";
+  const token = practiceSpeechToken(round);
   if (route === "#/practice" && round && (round.phase === "study" || autoAsk || autoFeedback) && round.spokenToken !== token) {
     round.spokenToken = token;
     stopAudio();
@@ -624,7 +627,6 @@ async function loadCredits() {
 
 function startRound(mode, options = {}) {
   homeNote = "";
-  playSound("start");
   const words = wordsForRound(mode, options);
   const questions = words.map((word) => makeQuestion(word, questionType(mode), allWords()));
   if (!questions.length) {
@@ -632,6 +634,7 @@ function startRound(mode, options = {}) {
     go("#/");
     return;
   }
+  playSound("start");
   const limit = state.settings.minutes * 60;
   round = {
     mode,
@@ -835,9 +838,10 @@ app.addEventListener("click", (event) => {
   if (!target) return;
   const action = target.dataset.action;
   const finishes = action === "next" && round && round.index + 1 >= round.questions.length;
-  if (target.classList.contains("primary") && !["start", "start-wrong", "choose", "submit-typed"].includes(action) && !finishes) {
-    playSound("tap");
-  }
+  const primaryTap = target.classList.contains("primary") && !["start", "start-wrong", "choose", "submit-typed"].includes(action) && !finishes;
+  const toggled = ["mode", "theme", "sound", "toggle-list", "voice", "select-all", "select-none"].includes(action);
+  const grid = Boolean(target.closest(".home-grid"));
+  if (primaryTap || toggled || grid) playSound("tap");
   if (action === "theme") {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     localStorage.setItem(THEME_KEY, next);
@@ -926,6 +930,7 @@ app.addEventListener("click", (event) => {
 
 app.addEventListener("change", (event) => {
   if (event.target.id === "study-first") {
+    playSound("tap");
     state.settings.studyFirst = event.target.checked;
     saveState(state);
   } else if (event.target.id === "import-file") {
@@ -1052,8 +1057,30 @@ async function boot() {
   else render();
 }
 
+function fitSlots() {
+  const measure = document.querySelector(".slot-measure");
+  if (!measure || measure.clientWidth < 20) return;
+  const row = measure.querySelector(".slots");
+  if (!row) return;
+  const words = [...row.querySelectorAll(".slot-word")];
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17;
+  const plan = slotLayout(measure.clientWidth, words.map((word) => word.children.length), {
+    wordGapMax: 1.35 * root,
+  });
+  row.style.flexWrap = plan.mode === "line" ? "nowrap" : "wrap";
+  row.style.columnGap = `${plan.wordGap}px`;
+  words.forEach((word, index) => {
+    const group = plan.groups[index];
+    if (!group) return;
+    word.style.setProperty("--slot", `${group.slot}px`);
+    word.style.setProperty("--gap", `${group.letterGap}px`);
+  });
+}
+
 window.addEventListener("hashchange", render);
-window.addEventListener("pointerdown", () => unlockSound(), { passive: true });
+window.addEventListener("resize", fitSlots);
+window.addEventListener("click", () => unlockSound());
+window.addEventListener("touchend", () => unlockSound(), { passive: true });
 document.addEventListener("focusin", (event) => {
   if (event.target.id !== "spell-input") return;
   window.scrollTo(0, 0);
@@ -1061,13 +1088,18 @@ document.addEventListener("focusin", (event) => {
   if (shell) shell.scrollTop = 0;
 });
 document.addEventListener("touchend", (event) => {
+  if (!document.documentElement.classList.contains("kb")) return;
   if (event.target.id === "spell-input" && document.activeElement === event.target) {
     event.preventDefault();
   }
 }, { passive: false });
 if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", syncKeyboardInset);
-  window.visualViewport.addEventListener("scroll", syncKeyboardInset);
+  const onViewport = () => {
+    syncKeyboardInset();
+    fitSlots();
+  };
+  window.visualViewport.addEventListener("resize", onViewport);
+  window.visualViewport.addEventListener("scroll", onViewport);
   syncKeyboardInset();
 }
 boot();

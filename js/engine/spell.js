@@ -111,3 +111,46 @@ export function presentSlots(word, hint) {
   if (hint?.kind === "letters") return revealFirstLetters(slots, 2);
   return slots;
 }
+
+// One shared slot size when the whole answer fits between 22px and 28px.
+// Otherwise 28px slots that wrap between words, with a single overlong word
+// allowed to shrink, never below 18px.
+export function slotLayout(available, groups, options = {}) {
+  const wordGapMax = options.wordGapMax ?? 23;
+  const letterGap = options.letterGap ?? 3;
+  const slotMax = options.slotMax ?? 28;
+  const slotMinLine = options.slotMinLine ?? 22;
+  const wordGapMin = options.wordGapMin ?? 16;
+  const slotFloor = options.slotFloor ?? 18;
+  const counts = groups.filter((count) => count > 0);
+  const letters = counts.reduce((sum, count) => sum + count, 0);
+  const wordGaps = Math.max(0, counts.length - 1);
+  const letterGaps = Math.max(0, letters - counts.length);
+  const denom = letters + wordGaps * (wordGapMax / slotMax);
+  const fit = denom > 0 ? (available - letterGaps * letterGap - 1) / denom : slotMax;
+  if (counts.length && fit >= slotMinLine) {
+    const slot = Math.min(slotMax, fit);
+    const wordGap = Math.max(wordGapMin, (wordGapMax * slot) / slotMax);
+    return {
+      mode: "line",
+      slot,
+      wordGap,
+      letterGap,
+      groups: counts.map(() => ({ slot, letterGap })),
+    };
+  }
+  return {
+    mode: "wrap",
+    wordGap: wordGapMax,
+    letterGap,
+    groups: counts.map((count) => {
+      const gaps = Math.max(0, count - 1);
+      const natural = count * slotMax + gaps * letterGap;
+      if (natural <= available) return { slot: slotMax, letterGap };
+      const fitted = count ? (available - gaps * letterGap) / count : slotMax;
+      if (fitted >= slotFloor) return { slot: Math.min(slotMax, fitted), letterGap };
+      const shrunkGap = gaps ? Math.max(0, (available - count * slotFloor) / gaps) : 0;
+      return { slot: slotFloor, letterGap: shrunkGap };
+    }),
+  };
+}

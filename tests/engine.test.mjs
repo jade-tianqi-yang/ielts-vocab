@@ -3,8 +3,9 @@ import test from "node:test";
 import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/engine/grade.js";
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
 import { applyAnswer, buildRound, requeue, selectRoundWords } from "../js/engine/session.js";
+import { practiceSpeechToken } from "../js/engine/audio.js";
 import { cueDuration, scheduleCue } from "../js/engine/sound.js";
-import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, spellSlots } from "../js/engine/spell.js";
+import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, slotLayout, spellSlots } from "../js/engine/spell.js";
 import { migrateSettings, practiceSummary } from "../js/engine/store.js";
 
 function word(text, extra = {}) {
@@ -381,6 +382,15 @@ function lowpassCoeffs(frequency, sampleRate) {
   return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
 }
 
+const SOUND_PEAK = {
+  tap: [0.04, 0.1],
+  correct: [0.08, 0.16],
+  wrong: [0.08, 0.16],
+  start: [0.08, 0.16],
+  pass: [0.08, 0.16],
+  fail: [0.08, 0.16],
+};
+
 test("sound cues are silent by their limits, including the reverb tail", () => {
   for (const rate of [44100, 48000]) {
     for (const [name, limit] of Object.entries(SOUND_LIMIT)) {
@@ -388,11 +398,47 @@ test("sound cues are silent by their limits, including the reverb tail", () => {
       const declared = scheduleCue(ctx, name);
       const rendered = ctx.startRendering();
       const { seconds, peak } = audibleEnd(rendered);
-      assert.ok(peak > 0.001, `${name} produced no signal`);
+      const [low, high] = SOUND_PEAK[name];
+      assert.ok(peak >= low && peak <= high, `${name} peak ${peak.toFixed(3)} is outside ${low}–${high}`);
       assert.ok(seconds <= limit, `${name} at ${rate} Hz lasts ${seconds.toFixed(3)}s, limit ${limit}s`);
       assert.equal(declared, cueDuration(name));
       assert.ok(declared + 0.001 >= seconds, `${name} wait ${declared}s ends before the tail at ${seconds.toFixed(3)}s`);
       assert.ok(declared - seconds < 0.02, `${name} wait ${declared}s is longer than the ${seconds.toFixed(3)}s tail`);
     }
   }
+});
+
+test("each study card has its own pronunciation token", () => {
+  const first = practiceSpeechToken({ phase: "study", index: 0, studyIndex: 0 });
+  const second = practiceSpeechToken({ phase: "study", index: 0, studyIndex: 1 });
+  assert.equal(first, "study:0");
+  assert.equal(second, "study:1");
+  assert.notEqual(first, second);
+  assert.equal(practiceSpeechToken({ phase: "ask", index: 2, studyIndex: 4 }), "ask:2");
+  assert.equal(practiceSpeechToken(null), "");
+});
+
+test("spelling slots share one width when the phrase fits on a line", () => {
+  const gap = 1.35 * 17;
+  const pace = slotLayout(347, [4, 4, 4], { wordGapMax: gap });
+  assert.equal(pace.mode, "line");
+  assert.ok(pace.slot >= 22 && pace.slot <= 28, `slot ${pace.slot}`);
+  assert.ok(pace.wordGap >= 16 && pace.wordGap <= gap + 0.01, `gap ${pace.wordGap}`);
+  assert.equal(new Set(pace.groups.map((group) => group.slot)).size, 1);
+
+  const pace360 = slotLayout(332, [4, 4, 4], { wordGapMax: gap });
+  assert.equal(pace360.mode, "line");
+  assert.ok(pace360.slot >= 22 && pace360.slot <= 28);
+
+  const pace320 = slotLayout(292, [4, 4, 4], { wordGapMax: gap });
+  assert.equal(pace320.mode, "wrap");
+  assert.ok(pace320.groups.every((group) => group.slot === 28));
+
+  const island = slotLayout(347, [3, 5, 4, 6, 6], { wordGapMax: gap });
+  assert.equal(island.mode, "wrap");
+  assert.ok(island.groups.every((group) => group.slot === 28));
+
+  const energy = slotLayout(292, [16], { wordGapMax: gap });
+  assert.equal(energy.mode, "wrap");
+  assert.ok(energy.groups[0].slot >= 18 && energy.groups[0].slot < 22);
 });

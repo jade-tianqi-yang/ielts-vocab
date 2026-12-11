@@ -63,16 +63,26 @@ let ctx = null;
 let busyUntil = 0;
 
 export function soundEnabled() {
-  return localStorage.getItem(KEY) !== "off";
+  try {
+    return localStorage.getItem(KEY) !== "off";
+  } catch {
+    return true;
+  }
 }
 
 export function setSoundEnabled(on) {
-  localStorage.setItem(KEY, on ? "on" : "off");
+  try {
+    localStorage.setItem(KEY, on ? "on" : "off");
+  } catch {
+    /* private mode or blocked storage */
+  }
 }
 
 export function unlockSound() {
+  if (!soundEnabled()) return;
   const audio = context();
-  if (audio && audio.state === "suspended") audio.resume();
+  if (!audio || audio.state === "running") return;
+  audio.resume().catch(() => {});
 }
 
 export function cueDuration(name) {
@@ -136,7 +146,7 @@ export function scheduleCue(audio, name) {
   const spec = CUES[name];
   if (!spec) return 0;
   const master = audio.createGain();
-  master.gain.value = 0.2;
+  master.gain.value = 1.6;
   master.connect(audio.destination);
   const send = spec.wet ? wireReverb(audio, master) : null;
   for (const note of spec.notes) voice(audio, master, send, note);
@@ -147,8 +157,14 @@ export function playSound(name) {
   if (!soundEnabled()) return 0;
   const audio = context();
   if (!audio) return 0;
-  if (audio.state === "suspended") audio.resume();
-  const seconds = scheduleCue(audio, name);
+  const seconds = cueDuration(name);
+  if (!seconds) return 0;
+  const schedule = () => {
+    if (audio.state !== "running") return;
+    scheduleCue(audio, name);
+  };
+  if (audio.state === "running") schedule();
+  else audio.resume().then(schedule).catch(() => {});
   markBusy(seconds);
   return seconds;
 }
