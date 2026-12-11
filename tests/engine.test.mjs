@@ -4,7 +4,7 @@ import { formatPercent, isCorrect, isTranslationCorrect, passed } from "../js/en
 import { mergeCustom, parseTable, rowsToWords } from "../js/engine/import.js";
 import { applyAnswer, buildRound, requeue, selectRoundWords } from "../js/engine/session.js";
 import { practiceSpeechToken } from "../js/engine/audio.js";
-import { cueDuration, scheduleCue } from "../js/engine/sound.js";
+import { cueDuration, cueStillInTime, scheduleCue } from "../js/engine/sound.js";
 import { assembleAnswer, blankSlots, hintKinds, practiceHead, presentSlots, slotLayout, spellSlots } from "../js/engine/spell.js";
 import { migrateSettings, practiceSummary } from "../js/engine/store.js";
 
@@ -406,6 +406,14 @@ test("sound cues are silent by their limits, including the reverb tail", () => {
       assert.ok(declared - seconds < 0.02, `${name} wait ${declared}s is longer than the ${seconds.toFixed(3)}s tail`);
     }
   }
+});
+
+test("a late audio resume does not play over the pronunciation", () => {
+  assert.equal(cueStillInTime(0, 0), true);
+  assert.equal(cueStillInTime(0, 100), true);
+  assert.equal(cueStillInTime(0, 101), false);
+  assert.equal(cueStillInTime(5000, 5090), true);
+  assert.equal(cueStillInTime(5000, 5120), false);
 });
 
 test("each study card has its own pronunciation token", () => {

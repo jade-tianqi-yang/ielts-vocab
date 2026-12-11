@@ -153,14 +153,22 @@ export function scheduleCue(audio, name) {
   return cueDuration(name);
 }
 
+export const RESUME_LATE_MS = 100;
+
+export function cueStillInTime(calledAt, now) {
+  return now - calledAt <= RESUME_LATE_MS;
+}
+
 export function playSound(name) {
   if (!soundEnabled()) return 0;
   const audio = context();
   if (!audio) return 0;
   const seconds = cueDuration(name);
   if (!seconds) return 0;
+  const calledAt = performance.now();
   const schedule = () => {
     if (audio.state !== "running") return;
+    if (!cueStillInTime(calledAt, performance.now())) return;
     scheduleCue(audio, name);
   };
   if (audio.state === "running") schedule();

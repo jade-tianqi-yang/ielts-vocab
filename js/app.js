@@ -663,6 +663,7 @@ function startRound(mode, options = {}) {
 function startConsolidation(ids) {
   const unique = shuffle([...new Set(ids)].map((id) => findWord(id)).filter(Boolean));
   if (!unique.length) return;
+  playSound("start");
   round = {
     mode: "consolidate",
     questions: [makeQuestion(unique[0], questionType("mixed"), allWords())],

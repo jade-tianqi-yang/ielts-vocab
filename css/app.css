@@ -139,8 +139,25 @@ h2::after, .brand h1::after {
   padding: 0;
 }
 .theme-btn { color: var(--ink); }
-.theme-btn[aria-pressed="false"] { color: var(--muted); }
-.theme-btn[aria-pressed="true"] { color: var(--ink); }
+.theme-btn[aria-pressed="false"] {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--ink);
+  text-decoration-thickness: 2px;
+  text-decoration-skip-ink: none;
+}
+.theme-btn[aria-pressed="false"]::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--fail);
+  vertical-align: 0.05em;
+}
+.theme-btn[aria-pressed="true"] { color: var(--ink); text-decoration: none; }
+.theme-btn[aria-pressed="true"]::after { content: none; }
 
 .panel { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 0 48px; border-radius: 0; }
 .row-actions { display: flex; gap: 18px; margin-bottom: 4px; }
